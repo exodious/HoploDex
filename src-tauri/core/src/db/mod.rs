@@ -504,8 +504,8 @@ pub(crate) fn key_copy(path: &Path, passphrase: &Passphrase) -> rusqlite::Result
     Ok(conn)
 }
 
-/// Opens a copy that is to replace a database (a restore's, a passphrase
-/// change's) with the passphrase it should have, and proves it sound
+/// Opens a restore's copy, which is to replace a database, with the
+/// passphrase it should have, and proves it sound
 /// before anything is replaced (003 research.md §4): every page's HMAC
 /// (`cipher_integrity_check`), then [`check_schema`] (a HoploDex database, no
 /// migration this build doesn't know, and only the objects its steps make),
@@ -513,7 +513,8 @@ pub(crate) fn key_copy(path: &Path, passphrase: &Passphrase) -> rusqlite::Result
 /// connection so the caller can stamp the copy. Nothing else knows about
 /// the copy, so it is not locked exclusively.
 pub fn check_copy(path: &Path, passphrase: &Passphrase) -> Result<Connection, OpenError> {
-    check(path, passphrase, true, &|| false)
+    let conn = key_copy(path, passphrase).map_err(OpenError::classify)?;
+    check(conn, path, true, &|| false)
 }
 
 /// [`check_copy`] for a copy that is only read (another copy compared, an older
@@ -525,21 +526,33 @@ pub(crate) fn check_read_copy(
     passphrase: &Passphrase,
     stop: &dyn Fn() -> bool,
 ) -> Result<Connection, OpenError> {
-    check(path, passphrase, false, stop)
-}
-
-fn check(
-    path: &Path,
-    passphrase: &Passphrase,
-    every_page: bool,
-    stop: &dyn Fn() -> bool,
-) -> Result<Connection, OpenError> {
     let conn = key_copy(path, passphrase).map_err(OpenError::classify)?;
     // A copy that is only read is overwritten whole, and zeroing what its
     // upgrade frees is most of a `DROP TABLE`, which a lock can't interrupt.
-    if !every_page {
-        conn.pragma_update(None, "secure_delete", "OFF").map_err(OpenError::classify)?;
-    }
+    conn.pragma_update(None, "secure_delete", "OFF").map_err(OpenError::classify)?;
+    check(conn, path, false, stop)
+}
+
+/// [`check_copy`] for a copy just written from the open database (a passphrase
+/// change's, a new linked copy), which a lock interrupts once `stop` says so
+/// (003 FR-037). It leaves out `cipher_integrity_check`, as
+/// [`check_read_copy`] does, but keeps `secure_delete` on: the caller rewrites
+/// rows on this connection, and the copy is kept.
+pub(crate) fn check_new_copy(
+    path: &Path,
+    passphrase: &Passphrase,
+    stop: &dyn Fn() -> bool,
+) -> Result<Connection, OpenError> {
+    let conn = key_copy(path, passphrase).map_err(OpenError::classify)?;
+    check(conn, path, false, stop)
+}
+
+fn check(
+    conn: Connection,
+    path: &Path,
+    every_page: bool,
+    stop: &dyn Fn() -> bool,
+) -> Result<Connection, OpenError> {
     conn.query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get::<_, i64>(0))
         .map_err(OpenError::classify)?;
 

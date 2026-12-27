@@ -25,6 +25,8 @@ export type OperationKind =
   | "moveBackups"
   /** The backup made before an upgrade (009 contracts/tauri-commands.md). */
   | "upgrade"
+  /** Making a linked copy (041). */
+  | "makeLinkedCopy"
   /** Checking what an import would do (032 contracts/tauri-commands.md). */
   | "checkImport"
   /** The copy and check a close or lock makes after a delete (#417). */
@@ -91,6 +93,8 @@ export type ChooserNotice =
       /** For `moveBackups`: how many are still in `folder`. */
       leftBehindCount?: number;
       folder?: string;
+      /** A passphrase change stopped by a lock other than sleep. */
+      byLock?: boolean;
     }
   /** A move of backups cut short by a crash (003 research.md §22). */
   | { kind: "backupsLeftBehind"; databasePath: string; folder: string; count: number }

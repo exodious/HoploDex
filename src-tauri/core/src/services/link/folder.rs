@@ -432,7 +432,7 @@ fn canceled() -> CommandError {
     CommandError::new("LINK_CANCELED", "The exchange was stopped.")
 }
 
-fn stop_asked() -> bool {
+pub(super) fn stop_asked() -> bool {
     watch().and_then(|watch| watch.canceled).is_some_and(|canceled| canceled.load(Ordering::SeqCst))
 }
 

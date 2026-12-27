@@ -270,8 +270,10 @@ holds one. `apply_restore` runs in `write_open` and a savepoint, as the operatio
 A copy that is only read (an older layout's here and in an import, and *Compare*'s)
 is checked with `db::check_read_copy`: the schema and `integrity_check`, not
 `cipher_integrity_check`, which reads every page in one statement SQLite can't
-interrupt (every page read is still authenticated). A copy that replaces a database
-keeps `db::check_copy`, with both. A copy only read also has `secure_delete` off:
+interrupt (every page read is still authenticated). A new copy written from the open
+database (a passphrase change's, a new linked copy) is checked the same way, by
+`db::check_new_copy`; a restore's copy keeps `db::check_copy`, with both. A copy only
+read also has `secure_delete` off:
 it is overwritten whole, and zeroing what a table rebuild drops made that
 `DROP TABLE`, which can't be interrupted, several times longer. It still took 2.0 s
 and 2.9 s in two runs on a copy of about 1 GB older than `0004`, so a lock that lands
@@ -282,6 +284,22 @@ closes and the file is securely deleted on a tracked thread
 (`Session::drop_in_background`), so the close doesn't wait for the overwrite and a
 quit does.
 See [specs/031-restore-records/research.md](../../specs/031-restore-records/research.md) §7.
+
+## A lock during a passphrase change or a new linked copy
+
+The passphrase change registers `PassphraseChange` with `set_stops_with_session` before
+it checks the current passphrase, so every lock, close, quit and sleep stops it. The
+last check for a stop is just before the old file is replaced: from there it finishes,
+marked `set_replacing`, and isn't reported stopped. Making a linked copy registers
+`MakeLinkedCopy` (an exchange whose stop is reported); the last check is when the new
+copy's own check ends, and from there the copy is made. A stop after the other copies
+were told lists the copy as removed. Either way the half-made file is securely deleted
+on a tracked thread (`Session::spawn_tracked`), so the lock doesn't wait for the
+overwrite and a quit does. A passphrase change first moves its file to
+`.<file>.stopped`, so that `.new` is free for the rewrite the same close may make
+(#417); one left there is removed at a later open (`file_swap::remove_leftovers`).
+When the app is exiting (a quit or shutdown), a stopped linked copy is deleted on the
+thread that was making it, so the exit can't cut the overwrite short.
 
 ## Importing records from another database (032)
 
@@ -351,7 +369,7 @@ declined one is neither listed nor counted.
 A write refused with `LINK_TOO_MANY_FILES` (the folder holds more than a scan reads, 042 FR-027)
 shows, in a cycle and in a settle, as the one *too many files* problem. Removing a copy,
 unlinking and giving up on a file go ahead, by names only; tidying and re-keying wait.
-It runs as the operation `Exchange`, which a lock, close or sleep stops
+It runs as the operation `Exchange` (making a copy as `MakeLinkedCopy`), which a lock, close or sleep stops
 (`set_stops_with_session`), and the idle lock ignores; so do the writes the person asks
 for (settle, make a copy, take from another copy, answer, remove, give up, unlink) and a
 comparison, which copies and checks the other file outside the session's lock.

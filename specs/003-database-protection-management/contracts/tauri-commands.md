@@ -131,6 +131,8 @@ _Amended by [spec 043](../../043-lock-per-computer/contracts/tauri-commands.md):
 
 _Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): `ChooserNotice` also takes `{ kind: "rebuildFailed"; databasePath: string; diskNearlyFull: boolean }`, and `OperationKind` also takes `"rebuild"` ([commands and the session](../../../docs/architecture/commands-and-session.md))._
 
+_Amended 2026-12-26: a lock, a quit or a sleep stops a passphrase change and the making of a linked copy. `OperationKind` also takes `"makeLinkedCopy"`, and the `operationStopped` notice takes `byLock?: true` for a passphrase change stopped by a lock other than sleep ([commands and the session](../../../docs/architecture/commands-and-session.md))._
+
 type CloseReason =
   "closed" | "switched" | "quit" | "lockedByUser" | "idle" | "screenLocked" | "sleep" | "shutdown" | "takenOver";
 
@@ -398,6 +400,8 @@ sleep stops it (FR-037).
   _Amended 2026-11-04: **Input**: none. The native passphrase dialog asks for the current passphrase and the new one twice, checks the new one as it is typed, and checks the current one against the file while it waits, asking again under that field when it is wrong; `PASSPHRASE_CANCELED` answers its Cancel. The copy starts once it has closed, so the first `copying` event comes after the current passphrase is checked._
 
   _Amended 2026-11-21: a photo or document over 31 MiB stored before 001's limits, which no connection reads ([001 spec FR-007, FR-010](../../001-firearms-inventory/spec.md)), doesn't stop the change: the copy carries it unchanged, with the rest._
+
+  _Amended 2026-12-26: any lock or a quit stops it, not only a sleep, until the old file is being replaced._
 
 ### `list_backups`
 - **Input**: `{ databasePath?: string }` (defaults to the open database; given for a damaged database that cannot be opened, research §8)

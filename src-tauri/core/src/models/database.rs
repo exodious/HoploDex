@@ -53,6 +53,8 @@ text_enum!(OperationKind {
     Rebuild => "rebuild",
     // 042: one exchange of changes with the other linked copies.
     Exchange => "exchange",
+    // 041: making a linked copy, an exchange whose stop is reported.
+    MakeLinkedCopy => "makeLinkedCopy",
 });
 
 text_enum!(DraftKind {
@@ -309,6 +311,10 @@ pub enum ChooserNotice {
         left_behind_count: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         folder: Option<String>,
+        /// A passphrase change stopped by a lock other than sleep, so that no
+        /// cause is named (003 FR-037).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by_lock: Option<bool>,
     },
     /// A move of backups cut short by a crash or a forced quit (003 research.md
     /// §22): `count` of them are still in `folder`.

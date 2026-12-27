@@ -109,6 +109,7 @@ collection data, top-bar tabs or counts are shown.
     of <name> were being moved, so it was stopped. <n> are still in
     <folder>, and HoploDex no longer manages them there. The new backup
     location is kept." (FR-037)
+    _Amended 2026-12-26: a passphrase change stopped by a lock other than sleep reads "The passphrase change was stopped. <name> still opens with its current passphrase.", and a stopped linked copy, by any lock, "Making the linked copy was stopped. No copy was made, and <name> is unchanged."_
   - backups left behind (a move cut short by a crash, research §22): "The
     backups of <name> were not all moved. <n> are still in <folder>, and
     HoploDex no longer manages them there."

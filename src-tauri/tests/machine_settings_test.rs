@@ -127,6 +127,7 @@ fn notices_are_returned_once() {
         unmounted_count: Some(1),
         left_behind_count: None,
         folder: None,
+        by_lock: None,
     };
     settings.push_notice(stopped.clone());
 
@@ -151,6 +152,7 @@ fn the_file_uses_the_documented_shape() {
         unmounted_count: None,
         left_behind_count: None,
         folder: None,
+        by_lock: None,
     });
 
     let json: serde_json::Value =
@@ -669,6 +671,7 @@ fn an_older_stop_notice_without_an_unmounted_count_still_loads() {
             unmounted_count: None,
             left_behind_count: None,
             folder: None,
+            by_lock: None,
         }]
     );
 }

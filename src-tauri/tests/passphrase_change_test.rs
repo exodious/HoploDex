@@ -3,19 +3,26 @@
 //! directories, a manual clock, and machine settings in a temp config
 //! directory.
 
+use crate::restore_lock_test::held_deletes;
 use crate::support;
 
 use std::collections::BTreeMap;
+use std::ffi::{CStr, c_int, c_uint, c_void};
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::backups::ops as backups_ops;
+use hoplodex_lib::commands::databases::ops as databases;
 use hoplodex_lib::commands::documents::ops as documents;
 use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::commands::photos::ops as photos;
 use hoplodex_lib::db;
+use hoplodex_lib::db::upgrade::testing;
 use hoplodex_lib::models::database::{CloseReason, PassphraseChanged};
 use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::services::backups;
@@ -24,7 +31,7 @@ use hoplodex_lib::services::file_swap;
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::passphrase::Passphrase;
 use hoplodex_lib::session::{Session, lifecycle};
-use rusqlite::Connection;
+use rusqlite::{Connection, ffi};
 use serde_json::json;
 use support::{ManualClock, TestEvents, passphrase, sample_png_bytes, test_session_at};
 use tempfile::TempDir;
@@ -126,7 +133,7 @@ impl World {
         let mut found: Vec<String> = fs::read_dir(self.dir.path())
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .filter(|n| n.contains(".new") || n.ends_with(".old"))
+            .filter(|n| n.contains(".new") || n.contains(".stopped") || n.ends_with(".old"))
             .collect();
         found.sort();
         found
@@ -512,6 +519,8 @@ fn change_stopped_when(
 
     assert_eq!(stopped.code, "OPERATION_STOPPED");
     assert_eq!(stopped.details.as_deref().unwrap()["operation"], json!("passphraseChange"));
+    // A stopped change's copy is overwritten on its own thread.
+    assert!(world.session.wait_restore_drops(std::time::Duration::from_secs(30)));
     assert!(world.leftovers().is_empty(), "no .new is left: {:?}", world.leftovers());
     assert!(world.session.is_open());
     assert_eq!(world.collection(), rows);
@@ -543,6 +552,170 @@ fn a_change_stopped_just_before_the_replacement_changes_nothing() {
     change_stopped_when(World::new(), |payload| payload["phase"] == "replacing");
 }
 
+/// A sleep taken in while one statement of the change runs, and whether the
+/// export ran at all.
+struct SleepInStatement {
+    session: Session,
+    machine: Mutex<Option<MachineSettings>>,
+    lock: Mutex<Option<JoinHandle<()>>>,
+    exported: AtomicBool,
+}
+
+impl SleepInStatement {
+    /// Watches `conn`'s statements as each ends, still inside its step.
+    fn watch(self: &Arc<Self>, conn: &Connection) {
+        // No assertion in here: a panic inside SQLite aborts the run.
+        unsafe extern "C" fn ran(
+            _: c_uint,
+            watched: *mut c_void,
+            statement: *mut c_void,
+            _: *mut c_void,
+        ) -> c_int {
+            // SAFETY: leaked below, so it outlives the connection.
+            let watched = unsafe { &*watched.cast::<SleepInStatement>() };
+            // SAFETY: SQLite passes the statement that ran.
+            let sql = unsafe { CStr::from_ptr(ffi::sqlite3_sql(statement.cast())) };
+            let sql = sql.to_string_lossy();
+            if sql.contains("sqlcipher_export('rekey')") {
+                watched.exported.store(true, Ordering::SeqCst);
+            } else if sql.contains("rekey.auto_vacuum")
+                && let Some(machine) = watched.machine.lock().unwrap().take()
+            {
+                let session = watched.session.clone();
+                *watched.lock.lock().unwrap() =
+                    Some(std::thread::spawn(move || lifecycle::will_sleep(&session, &machine)));
+                let start = Instant::now();
+                while !watched.session.operations().is_canceled()
+                    && start.elapsed() < Duration::from_secs(30)
+                {
+                    std::thread::yield_now();
+                }
+            }
+            0
+        }
+        let watched = Arc::into_raw(Arc::clone(self)).cast_mut();
+        // SAFETY: the callback runs on the thread that has `conn`.
+        unsafe {
+            ffi::sqlite3_trace_v2(
+                conn.handle(),
+                ffi::SQLITE_TRACE_PROFILE as c_uint,
+                Some(ran),
+                watched.cast(),
+            );
+        }
+    }
+}
+
+// 003 FR-037: the new key's derivation is one statement, and SQLite forgets an
+// interrupt as the next one starts.
+#[test]
+fn a_sleep_while_the_new_key_is_derived_stops_the_change_before_the_copy() {
+    let world = World::new();
+    let rows = world.collection();
+    let sleep = Arc::new(SleepInStatement {
+        session: world.session.clone(),
+        machine: Mutex::new(Some(MachineSettings::load(world._config.path()).unwrap())),
+        lock: Mutex::default(),
+        exported: AtomicBool::new(false),
+    });
+    world
+        .session
+        .read(world.session.current_id(), |conn| {
+            sleep.watch(conn);
+            Ok(())
+        })
+        .unwrap();
+
+    let changed = world.change_to_new();
+
+    let lock = sleep.lock.lock().unwrap().take().expect("the change never derived the new key");
+    lock.join().unwrap();
+    assert!(!sleep.exported.load(Ordering::SeqCst), "the whole copy was written");
+    assert_eq!(changed.unwrap_err().code, "OPERATION_STOPPED");
+    assert!(!world.session.is_open());
+    assert!(world.session.wait_restore_drops(Duration::from_secs(30)));
+    assert!(world.leftovers().is_empty(), "no .new is left: {:?}", world.leftovers());
+    world.open_with(support::TEST_PASSPHRASE).unwrap();
+    assert_eq!(world.collection(), rows);
+}
+
+// 003 FR-037, #417: the close that follows the lock rewrites the file after a
+// delete, under the name the stopped change's copy had.
+#[test]
+fn a_stopped_change_leaves_the_same_close_its_rewrite() {
+    let world = World::new();
+    world.add_firearm("B2");
+    world
+        .session
+        .write(world.session.current_id(), |conn| firearms::delete_firearm(conn, 1, true))
+        .unwrap();
+    let locking = Arc::new(Mutex::new(None::<JoinHandle<()>>));
+    let machine = Mutex::new(Some(MachineSettings::load(world._config.path()).unwrap()));
+    let (session, lock) = (world.session.clone(), Arc::clone(&locking));
+    world.events.on_event(move |event, payload| {
+        if event != "passphrase_change:progress" || payload["phase"] != "checking" {
+            return;
+        }
+        let Some(machine) = machine.lock().unwrap().take() else { return };
+        let locked = session.clone();
+        *lock.lock().unwrap() = Some(std::thread::spawn(move || {
+            databases::lock_database(&locked, locked.current_id(), &machine, None).unwrap();
+        }));
+        let start = Instant::now();
+        while !session.operations().is_canceled() && start.elapsed() < Duration::from_secs(30) {
+            std::thread::yield_now();
+        }
+    });
+    // The half-made copy's overwrite is still under way when the close rewrites.
+    let (release, held, hold) = held_deletes();
+    let _hooks = testing::scope(world.dir.path()).before_scratch_delete(hold);
+
+    let stopped = world.change_to_new().unwrap_err();
+    let lock = locking.lock().unwrap().take().expect("the change never reached its check");
+    lock.join().unwrap();
+
+    assert_eq!(stopped.code, "OPERATION_STOPPED");
+    held.recv_timeout(Duration::from_secs(30)).expect("the half-made copy was never deleted");
+    let failed: Vec<_> = world
+        .events
+        .payloads("notice")
+        .into_iter()
+        .filter(|notice| notice["kind"] == "rebuildFailed")
+        .collect();
+    assert!(failed.is_empty(), "the close's rewrite failed: {failed:?}");
+    drop(release);
+    assert!(world.session.wait_restore_drops(Duration::from_secs(30)));
+    assert!(world.leftovers().is_empty(), "a file is left: {:?}", world.leftovers());
+    world.open_with(support::TEST_PASSPHRASE).unwrap();
+    let due: bool = world
+        .session
+        .read(world.session.current_id(), |conn| {
+            conn.query_row("SELECT rebuild_due FROM app_state", [], |row| row.get(0))
+                .map_err(CommandError::from_db)
+        })
+        .unwrap();
+    assert!(!due, "the rewrite is still due");
+}
+
+#[test]
+fn a_file_at_the_name_a_stopped_copy_is_moved_to_is_not_replaced() {
+    let world = World::new();
+    let aside = file_swap::aside_path(&world.path());
+    fs::write(&aside, b"already there").unwrap();
+    let operations = world.session.operations_handle();
+    world.events.on_event(move |event, payload| {
+        if event == "passphrase_change:progress" && payload["phase"] == "checking" {
+            operations.stop_running();
+        }
+    });
+
+    assert_eq!(world.change_to_new().unwrap_err().code, "OPERATION_STOPPED");
+
+    assert!(world.session.wait_restore_drops(Duration::from_secs(30)));
+    assert_eq!(fs::read(&aside).unwrap(), b"already there");
+    assert!(!file_swap::new_path(&world.path()).exists(), "the half-made file is left");
+}
+
 #[test]
 fn leftovers_beside_a_database_go_only_once_its_passphrase_has_opened_it() {
     // #63: recovery ran before the passphrase was checked.
@@ -550,15 +723,17 @@ fn leftovers_beside_a_database_go_only_once_its_passphrase_has_opened_it() {
     world.close();
     let old = file_swap::old_path(&world.path());
     let new = file_swap::new_path(&world.path());
+    let aside = file_swap::aside_path(&world.path());
     fs::write(&old, b"left by a crash").unwrap();
     fs::write(&new, b"left by a crash").unwrap();
+    fs::write(&aside, b"left by a crash").unwrap();
 
     let refused = world.open_with("not the passphrase at all").unwrap_err();
 
     assert_eq!(refused.code, "PASSPHRASE_INCORRECT");
-    assert!(old.exists() && new.exists(), "a refused open changes nothing");
+    assert!(old.exists() && new.exists() && aside.exists(), "a refused open changes nothing");
     world.open_with(support::TEST_PASSPHRASE).unwrap();
-    assert!(!old.exists() && !new.exists(), "an open that succeeded tidies up");
+    assert!(!old.exists() && !new.exists() && !aside.exists(), "an open that succeeded tidies up");
 }
 
 #[test]

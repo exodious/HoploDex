@@ -625,6 +625,31 @@ pub fn make_copy(
     this_name: &str,
     new_name: &str,
 ) -> Result<String> {
+    make_copy_discarding(
+        conn,
+        machine,
+        passphrase,
+        destination,
+        folder,
+        this_name,
+        new_name,
+        &folder::delete,
+    )
+}
+
+/// [`make_copy`], with `discard` deleting a destination that didn't become a
+/// copy.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn make_copy_discarding(
+    conn: &Connection,
+    machine: &MachineIdentity,
+    passphrase: &Passphrase,
+    destination: &Path,
+    folder: &Path,
+    this_name: &str,
+    new_name: &str,
+    discard: &dyn Fn(&Path),
+) -> Result<String> {
     let exists = || CommandError::new("LINK_COPY_EXISTS", "A file is already there.");
     if destination.exists() {
         return Err(exists());
@@ -652,7 +677,7 @@ pub fn make_copy(
         made
     })();
     if made.is_err() {
-        folder::delete(destination);
+        discard(destination);
     }
     made
 }
@@ -706,6 +731,8 @@ fn add_copy(
              WHERE copy_id = ?1",
             [&row.id],
         ))?;
+        // A stop is heeded from here until the copy has passed its check.
+        folder::go_on()?;
         sql(crate::services::rebuild::write_copy(conn, destination))?;
         prepare_copy(destination, passphrase, me, &row.id, &sign, &receive)
     })();
@@ -743,7 +770,10 @@ fn prepare_copy(
     sign: &format::Key,
     receive: &format::Key,
 ) -> Result<()> {
-    let conn = db::check_copy(path, passphrase).map_err(CommandError::from)?;
+    let checked = db::check_new_copy(path, passphrase, &folder::stop_asked);
+    // The last point a stop is heeded: from here the copy is made.
+    folder::go_on()?;
+    let conn = checked.map_err(CommandError::from)?;
     let (last, last_id): (i64, Option<String>) =
         sql(conn.query_row("SELECT last_number, last_file_id FROM link_self", [], |r| {
             Ok((r.get(0)?, r.get(1)?))
