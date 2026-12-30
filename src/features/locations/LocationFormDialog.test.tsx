@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { CommandFailure } from "../../services/tauriClient";
 import { render, setResumedDraft } from "../../test/sessionScope";
-import { currentDraft } from "../session/usePendingDraft";
+import { currentDraft, getDirtyForm } from "../session/usePendingDraft";
 import { CollectionContext } from "../app/collectionStore";
 import type { CollectionState } from "../app/collectionStore";
 import { LocationFormDialog } from "./LocationFormDialog";
@@ -212,6 +212,31 @@ describe("LocationFormDialog unsaved input (003 FR-039)", () => {
     await user.type(screen.getByLabelText(/Name/), "s");
     await user.type(screen.getByLabelText(/Name/), "{Backspace}");
     expect(currentDraft()).toBeNull();
+  });
+
+  it("saves through the form's own submit when the question is answered Save", async () => {
+    const user = userEvent.setup();
+    createStorageLocation.mockResolvedValue({ id: 4, name: "Safe room", notes: null });
+    render(<Host />);
+    await user.type(screen.getByLabelText(/Name/), "Safe room");
+
+    await act(async () => {
+      await expect(getDirtyForm()!.submit()).resolves.toBe(true);
+    });
+    expect(createStorageLocation).toHaveBeenCalledWith({ name: "Safe room", notes: null });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("answers false from submit without a name, leaving the form showing why", async () => {
+    const user = userEvent.setup();
+    render(<Host />);
+    await user.type(screen.getByLabelText("Notes"), "Behind the stairs");
+
+    await act(async () => {
+      await expect(getDirtyForm()!.submit()).resolves.toBe(false);
+    });
+    expect(createStorageLocation).not.toHaveBeenCalled();
+    expect(screen.getByText("Name is required.")).toBeInTheDocument();
   });
 
   it("shortens the label of a name at the 200-character limit", async () => {

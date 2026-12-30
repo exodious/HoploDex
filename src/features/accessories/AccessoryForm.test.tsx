@@ -667,7 +667,21 @@ describe("AccessoryForm with a new storage location typed on top (003 FR-039)", 
     ["changed", "Walther"],
   ])("keeps it with the %s form, and reopens it on resume", async (_name, make) => {
     const user = userEvent.setup();
-    const { unmount } = render(<AccessoryForm onSubmit={vi.fn()} />);
+    const places = {
+      accessoryKinds: { kinds: ACCESSORY_KINDS },
+      accessoryKindsFailed: false,
+      storageLocations: {
+        locations: [{ id: 9, name: "Safe room" }],
+        unassigned: { firearmCount: 0, accessoryCount: 0, value: 0 },
+      },
+      refresh: vi.fn(),
+    } as unknown as CollectionState;
+    const form = (
+      <CollectionContext.Provider value={places}>
+        <AccessoryForm onSubmit={vi.fn()} />
+      </CollectionContext.Provider>
+    );
+    const { unmount } = render(form);
     if (make) await user.type(screen.getByLabelText(/^Make/), make);
     await user.click(screen.getByRole("combobox", { name: "Storage location" }));
     await user.click(await screen.findByRole("option", { name: "New storage location…" }));
@@ -682,9 +696,14 @@ describe("AccessoryForm with a new storage location typed on top (003 FR-039)", 
 
     unmount();
     setResumedDraft(draft);
-    render(<AccessoryForm onSubmit={vi.fn()} />);
+    render(form);
     await expectNewLocationReopened();
     expect(currentDraft()).toEqual(draft);
+
+    const box = screen.getByRole("combobox", { name: "Storage location", hidden: true });
+    expect(box).not.toHaveTextContent("Safe room");
+    await saveNewLocation(user);
+    expect(box).toHaveTextContent("Safe room");
   });
 
   it("opens a draft kept before the two new values as before", () => {
@@ -1209,6 +1228,20 @@ describe("AccessoryForm acquisition (027)", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 });
+
+vi.mock("../locations/storageLocationService", () => ({
+  createStorageLocation: () => Promise.resolve({ id: 9, name: "Safe room", notes: null }),
+  updateStorageLocation: vi.fn(),
+}));
+
+/** Saves the reopened dialog, and waits for it to go. */
+async function saveNewLocation(user: ReturnType<typeof userEvent.setup>) {
+  const dialog = screen.getByRole("dialog", { name: "Add storage location" });
+  await user.click(within(dialog).getByRole("button", { name: "Add storage location" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Add storage location" })).not.toBeInTheDocument(),
+  );
+}
 
 /** Types in the storage location dialog that is on top. */
 async function typeNewLocation(user: ReturnType<typeof userEvent.setup>) {

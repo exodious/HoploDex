@@ -933,11 +933,17 @@ describe("029 US1 - Say Where Each Firearm and Accessory Is Kept", () => {
     await dialogTitled("Add storage location");
     expect(await fieldValue("Name")).toBe("Cabin");
     await clickButton("Add storage location");
+    // The box itself: its closed list already puts every name in the dialog's text.
     await browser.waitUntil(
       async () =>
-        (
-          await browser.execute(() => document.querySelector('[role="dialog"]')?.textContent ?? "")
-        ).includes("Cabin"),
+        (await browser.execute(() => {
+          const dialogs = document.querySelectorAll('[role="dialog"]');
+          if (dialogs.length !== 1) return "";
+          const label = [...dialogs[0].querySelectorAll("label")].find(
+            (l) => l.textContent?.trim() === "Storage location",
+          );
+          return (label && document.getElementById(label.htmlFor)?.textContent?.trim()) ?? "";
+        })) === "Cabin",
       { timeout: 30000, timeoutMsg: "the new location was never chosen in the firearm form" },
     );
     // The form holds unsaved input, so Cancel asks first.

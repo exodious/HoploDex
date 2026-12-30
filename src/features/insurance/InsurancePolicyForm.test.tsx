@@ -4,6 +4,7 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CommandFailure } from "../../services/tauriClient";
 import { InsurancePolicyForm } from "./InsurancePolicyForm";
+import type { InsurancePolicy } from "./types";
 import { render, setResumedDraft } from "../../test/sessionScope";
 import { currentDraft } from "../session/usePendingDraft";
 import { CollectionContext } from "../app/collectionStore";
@@ -645,6 +646,20 @@ describe("InsurancePolicyForm where it applies (029 FR-007)", () => {
   });
 });
 
+vi.mock("../locations/storageLocationService", () => ({
+  createStorageLocation: () => Promise.resolve({ id: 9, name: "Safe room", notes: null }),
+  updateStorageLocation: vi.fn(),
+}));
+
+/** Saves the reopened dialog, and waits for it to go. */
+async function saveNewLocation(user: ReturnType<typeof userEvent.setup>) {
+  const dialog = screen.getByRole("dialog", { name: "Add storage location" });
+  await user.click(within(dialog).getByRole("button", { name: "Add storage location" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Add storage location" })).not.toBeInTheDocument(),
+  );
+}
+
 /** Types in the storage location dialog that is on top. */
 async function typeNewLocation(user: ReturnType<typeof userEvent.setup>) {
   const dialog = await screen.findByRole("dialog", { name: "Add storage location" });
@@ -663,7 +678,10 @@ async function expectNewLocationReopened() {
 describe("InsurancePolicyForm with a new storage location typed on top (003 FR-039)", () => {
   const places = {
     storageLocations: {
-      locations: [{ id: 1, name: "Cabin", notes: null }],
+      locations: [
+        { id: 1, name: "Cabin", notes: null },
+        { id: 9, name: "Safe room", notes: null },
+      ],
       unassigned: { firearmCount: 0, accessoryCount: 0, value: 0 },
     },
     refresh: vi.fn(),
@@ -697,6 +715,53 @@ describe("InsurancePolicyForm with a new storage location typed on top (003 FR-0
     render(form);
     await expectNewLocationReopened();
     expect(currentDraft()).toEqual(draft);
+
+    await saveNewLocation(user);
+    expect(screen.getByRole("button", { name: /^Locations/ })).toHaveTextContent("Safe room");
+    setResumedDraft(null);
+  });
+
+  it("keeps it for a policy with nothing changed beneath", async () => {
+    const user = userEvent.setup();
+    const saved = {
+      id: 7,
+      name: "Collector Floater",
+      policyNumber: "CF-100",
+      insuranceCompany: "Acme Mutual",
+      companyContact: null,
+      agentName: null,
+      agentContact: null,
+      notes: null,
+      blanketCoverageLimit: 1000,
+      limitPerRecord: 500,
+      mountedAccessoriesShareLimit: false,
+      coversUnattachedAccessories: true,
+      coversEveryStorageLocation: false,
+      storageLocationIds: [1],
+      effectiveStartDate: "2026-01-01",
+      effectiveEndDate: "2027-01-01",
+    } as unknown as InsurancePolicy;
+    const edit = (
+      <CollectionContext.Provider value={places}>
+        <InsurancePolicyForm initialValues={saved} onSubmit={vi.fn()} />
+      </CollectionContext.Provider>
+    );
+    const { unmount } = render(edit);
+    expect(currentDraft()).toBeNull();
+    await user.click(screen.getByRole("button", { name: /^Locations/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "New storage location…" }));
+    await typeNewLocation(user);
+
+    const draft = currentDraft();
+    expect(draft).toMatchObject({ kind: "policy", mode: "edit", targetId: 7 });
+    expect(JSON.stringify(draft?.values)).toContain("Behind the stairs");
+
+    unmount();
+    setResumedDraft(draft);
+    render(edit);
+    await expectNewLocationReopened();
+    await saveNewLocation(user);
+    expect(screen.getByRole("button", { name: /^Locations/ })).toHaveTextContent("Safe room");
     setResumedDraft(null);
   });
 
