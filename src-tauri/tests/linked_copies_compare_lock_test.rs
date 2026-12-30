@@ -644,8 +644,13 @@ fn make_older(source: &Path, path: &Path) {
     let steps: Vec<(&str, &str)> = db::MIGRATIONS
         .iter()
         .filter(|(name, _)| {
-            !["0014_record_numbers", "0015_linked_copies", "0016_remove_lock_settings"]
-                .contains(name)
+            ![
+                "0014_record_numbers",
+                "0015_linked_copies",
+                "0016_remove_lock_settings",
+                "0017_content_digests",
+            ]
+            .contains(name)
         })
         .copied()
         .collect();

@@ -243,9 +243,45 @@ pub fn group(conn: &Connection, kind: &str, uid: &str, group: &str) -> Result<Op
 const OWNER: &str = "coalesce((SELECT uid FROM firearms WHERE id = t.firearm_id), \
                      (SELECT uid FROM accessories WHERE id = t.accessory_id)";
 
+/// A photo or document with no saved content hash (042 SC-007).
+pub struct Unhashed {
+    photo: bool,
+    uid: String,
+}
+
+pub fn unhashed(conn: &Connection) -> Result<Vec<Unhashed>> {
+    sql(conn
+        .prepare_cached(
+            "SELECT 1, uid FROM main.photos t
+             WHERE NOT EXISTS (SELECT 1 FROM main.content_digest d WHERE d.uid = t.uid)
+             UNION ALL SELECT 0, uid FROM main.document_attachments t
+             WHERE NOT EXISTS (SELECT 1 FROM main.content_digest d WHERE d.uid = t.uid)",
+        )
+        .and_then(|mut stmt| {
+            stmt.query_map([], |r| Ok(Unhashed { photo: r.get(0)?, uid: r.get(1)? }))?.collect()
+        }))
+}
+
+/// Saves the hash of one item's content, made from the bytes stored here.
+pub fn save_hash(conn: &Connection, item: &Unhashed) -> Result<()> {
+    let read = if item.photo {
+        "SELECT original_bytes FROM main.photos WHERE uid = ?1"
+    } else {
+        "SELECT file_bytes FROM main.document_attachments WHERE uid = ?1"
+    };
+    let hash: [u8; 32] = sql(conn.cached_row(read, [&item.uid], |r| {
+        // Bytes, whatever type they were stored as.
+        Ok(Sha256::digest(r.get_ref(0)?.as_bytes()?).into())
+    }))?;
+    sql(conn
+        .prepare_cached("INSERT INTO main.content_digest (uid, sha256) VALUES (?1, ?2)")
+        .and_then(|mut stmt| stmt.execute(rusqlite::params![item.uid, hash])))?;
+    Ok(())
+}
+
 /// A SHA-256 over every exchanged value, in order of kind and identifier, and
-/// the content of every photo and document. Row numbers, photo order and
-/// created and updated times are left out.
+/// the content hash of every photo and document, saving those still missing.
+/// Row numbers, photo order and created and updated times are left out.
 pub fn fingerprint(conn: &Connection) -> Result<[u8; 32]> {
     let mut queries = Vec::new();
     for table in ["firearms", "accessories", "insurance_policies", "storage_locations"] {
@@ -276,11 +312,16 @@ pub fn fingerprint(conn: &Connection) -> Result<[u8; 32]> {
          JOIN main.storage_locations l ON l.id = s.storage_location_id ORDER BY 1, 2"
             .to_owned(),
     );
-    queries.push(format!("SELECT t.uid, {OWNER}), original_bytes FROM main.photos t ORDER BY 1"));
+    const DIGEST: &str = "(SELECT sha256 FROM main.content_digest WHERE uid = t.uid)";
+    queries.push(format!("SELECT t.uid, {OWNER}), {DIGEST} FROM main.photos t ORDER BY 1"));
     queries.push(format!(
         "SELECT t.uid, {OWNER}, (SELECT uid FROM insurance_policies WHERE id = t.policy_id)), \
-         original_filename, mime_type, file_bytes FROM main.document_attachments t ORDER BY 1"
+         original_filename, mime_type, {DIGEST} FROM main.document_attachments t ORDER BY 1"
     ));
+
+    for item in unhashed(conn)? {
+        save_hash(conn, &item)?;
+    }
 
     let mut hash = Sha256::new();
     for query in queries {

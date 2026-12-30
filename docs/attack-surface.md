@@ -1150,7 +1150,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## linked-copies: changes files between linked copies (041)
 
-- **Code:** `src-tauri/core/src/services/link/**`; `src-tauri/core/src/db/mod.rs` (`create_exchange`, the linked-copy refusal and the start of recording in `open_database`); `src-tauri/core/src/session/upgrade.rs` (the same after an upgrade); `src-tauri/core/src/db/upgrade.rs` (unlinking a backup opened directly, in the upgrade's transaction); `src-tauri/core/src/db/migrations/0015_linked_copies.sql`; `src-tauri/core/src/services/restore/apply.rs` (`copy_photo`, `copy_document`, `restore_policy`); `src-tauri/core/src/commands/backups.rs` (no whole restore over a linked collection or of a linked backup); `src-tauri/core/Cargo.toml` (`ed25519-dalek`, `hpke`, `sha2`); `src-tauri/core/src/commands/error.rs` (`DATABASE_LINKED_ELSEWHERE`); `src-tauri/core/src/commands/linked_copies.rs` (the cycle, `compare_other_copy`, `apply_other_copy`: 042); `src-tauri/src/commands/linked_copies.rs`; `src-tauri/core/src/session/exchange.rs`; `src/features/linked-copies/**` (names and dates other copies write are shown as text)
+- **Code:** `src-tauri/core/src/services/link/**`; `src-tauri/core/src/db/mod.rs` (`create_exchange`, the linked-copy refusal and the start of recording in `open_database`); `src-tauri/core/src/session/upgrade.rs` (the same after an upgrade); `src-tauri/core/src/db/upgrade.rs` (unlinking a backup opened directly, in the upgrade's transaction); `src-tauri/core/src/db/migrations/0015_linked_copies.sql`; `src-tauri/core/src/db/migrations/0017_content_digests.sql`; `src-tauri/core/src/services/restore/apply.rs` (`copy_photo`, `copy_document`, `restore_policy`); `src-tauri/core/src/commands/backups.rs` (no whole restore over a linked collection or of a linked backup); `src-tauri/core/Cargo.toml` (`ed25519-dalek`, `hpke`, `sha2`); `src-tauri/core/src/commands/error.rs` (`DATABASE_LINKED_ELSEWHERE`); `src-tauri/core/src/commands/linked_copies.rs` (the cycle, `compare_other_copy`, `apply_other_copy`: 042); `src-tauri/src/commands/linked_copies.rs`; `src-tauri/core/src/session/exchange.rs`; `src/features/linked-copies/**` (names and dates other copies write are shown as text)
 - **Ask:**
   - Is only the header, with any key replacement, read before the signature is checked,
     and is no database opened from a file that a current copy this one has accepted did not sign (041 FR-028)?
@@ -1215,6 +1215,11 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Before the passphrase window, `check_other_copy` (042) reads the picked file's metadata and, of a regular
     file that is whole 4,096-byte pages, its first 16 bytes: is nothing else read or written, is a pipe or a
     device never opened, and does the check run on the sandbox's reach first?
+  - Is a photo's or document's saved content hash (`content_digest`, 042 SC-007) only ever made from the bytes this copy
+    stores, never taken from a changes file, and dropped when those bytes change? Is a match check skipped only for a
+    file whose database has no such table, asked after its signature is verified?
+  - Is a cycle's work, now done in several holds of the session's mutex, still all on the session it began in, with a
+    stop asked at the start of each, and is nothing applied that was compared before a save made between them?
   - Does an open refuse another installation's linked copy before anything is written, a move being the only way across?
   - Is the database of a file built beside the collection, never in the shared folder, and securely deleted,
     one a stopped process left included?

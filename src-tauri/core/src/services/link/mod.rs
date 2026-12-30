@@ -18,6 +18,7 @@ pub use read::upgrade_copy;
 mod record;
 mod state;
 mod values;
+pub use values::{Unhashed, save_hash, unhashed};
 mod write;
 
 use std::collections::{BTreeMap, BTreeSet};

@@ -435,7 +435,7 @@ pub mod testing {
     /// linked from their `thumbnail_photo_id`, in 009 research.md §7's order: it
     /// changes the table's `CHECK` (a sort order is never negative), and
     /// creates the table's indexes and triggers again, as the steps up to
-    /// `0011_photo_list_indexes.sql` leave them, as a real rebuild of `photos`
+    /// `0017_content_digests.sql` leave them, as a real rebuild of `photos`
     /// must: `idx_photos_summary` is named by `INDEXED BY` in the photo reads.
     /// Every row, `uid`, owner and thumbnail link is kept.
     pub const PHOTOS_REBUILD: (&str, &str) = (
@@ -482,6 +482,12 @@ BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;
 CREATE TRIGGER photos_marks_rebuild_due AFTER DELETE ON photos
 BEGIN
     UPDATE app_state SET rebuild_due = 1;
+END;
+CREATE TRIGGER content_digest_photo_deleted AFTER DELETE ON photos BEGIN
+    DELETE FROM content_digest WHERE uid = OLD.uid;
+END;
+CREATE TRIGGER content_digest_photo_changed AFTER UPDATE OF uid, original_bytes ON photos BEGIN
+    DELETE FROM content_digest WHERE uid = OLD.uid;
 END;",
     );
 

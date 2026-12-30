@@ -323,7 +323,10 @@ is checked before its database is opened; the databases are then opened as
 needed, a few at a time), `compare.rs` the listed changes and
 conflicts, and `apply.rs` saves them through the app's own `ops` and 031's
 photo, document and policy copies. `values.rs` reads one field group for
-comparing and the fingerprint (or an added record whole, to tell a newer value), `display.rs` the words for the screens (042): a
+comparing and the fingerprint (or an added record whole, to tell a newer value). The fingerprint
+takes each photo's and document's content from its saved hash (`content_digest`), saving any
+still missing, rather than rereading them (042 SC-007); a file whose database had no such table
+made its value another way, so `read.rs` drops that value and its copy isn't checked for a match. `display.rs` the words for the screens (042): a
 record's label with its serial number, and what each copy holds or did (for a
 delete conflict, `compare.rs` gathers what the deleting copy hasn't seen), and
 `state.rs` the link tables. A file's bytes are

@@ -863,24 +863,36 @@ fn watch_of(
     Ok(link::Watch { canceled, seen })
 }
 
-/// Reads, applies what needs no decision, asks about what does, and writes
-/// (042 data-model.md "State transitions of the cycle"). `form_open` defers the
-/// apply, never the write; it is asked again just before the apply.
-fn step(
+/// What reading found, kept while pages are let in.
+struct Reading {
+    step: Step,
+    /// What there is to decide and apply, or `None` when the cycle ends here.
+    comparison: Option<Compared>,
+    /// The connection's count of changes when it was compared.
+    changes: u64,
+}
+
+struct Compared {
+    comparison: link::Comparison,
+    names: BTreeMap<String, String>,
+    /// The folder's files, listed before the changes were.
+    files: Option<Vec<String>>,
+}
+
+/// The first part of a cycle (042 data-model.md "State transitions of the
+/// cycle"): reads what other copies wrote.
+fn read_step(
     conn: &Connection,
     folder: &Path,
-    form_open: &dyn Fn() -> bool,
-    at: String,
     canceled: &dyn Fn() -> bool,
-) -> Result<Step, CommandError> {
+) -> Result<Reading, CommandError> {
     let names = copy_names(conn)?;
-    // Listed before the changes are, to be compared at the commit.
-    let files = || link::finished_names(folder).ok();
-    let before = files();
+    let files = link::finished_names(folder).ok();
+    let done = |step| Ok(Reading { step, comparison: None, changes: conn.total_changes() });
     let comparison = match link::compare(conn, folder) {
         Ok(comparison) => comparison,
         Err(err) if is_unreachable(&err) => {
-            return Ok(Step { unread: true, ..Step::of(Cycle::FolderUnreachable) });
+            return done(Step { unread: true, ..Step::of(Cycle::FolderUnreachable) });
         }
         Err(err) => return Err(err),
     };
@@ -889,13 +901,31 @@ fn step(
     if link::notices(conn)?.iter().any(|n| n.needs_answer) {
         step.result = Cycle::NoticeWaiting;
         step.notice_waiting = true;
-        return Ok(step);
+        return done(step);
     }
     if canceled() {
         return Err(stopped());
     }
+    let comparison = Some(Compared { comparison, names, files });
+    Ok(Reading { step, comparison, changes: conn.total_changes() })
+}
+
+/// The second part: applies what needs no decision and asks about what does.
+/// `form_open` defers the apply, never the write; it is asked again just before
+/// the apply. What it leaves is then written ([`write_out`]).
+fn apply_step(
+    conn: &Connection,
+    folder: &Path,
+    form_open: &dyn Fn() -> bool,
+    at: String,
+    canceled: &dyn Fn() -> bool,
+    mut step: Step,
+    compared: Compared,
+) -> Result<Step, CommandError> {
+    let Compared { comparison, names, files: before } = compared;
+    let files = || link::finished_names(folder).ok();
     if form_open() {
-        return defer(conn, folder, step);
+        return Ok(defer(step));
     }
     let mut conflicts: Vec<Conflict> = comparison
         .changes
@@ -911,7 +941,7 @@ fn step(
         let veto = || form_open() || files() != before;
         match link::apply_unless(conn, folder, &BTreeMap::new(), &veto) {
             Ok(Some(kept)) => held = kept,
-            Ok(None) => return defer(conn, folder, step),
+            Ok(None) => return Ok(defer(step)),
             Err(err) => {
                 let none = BTreeMap::new();
                 let changes = &comparison.changes;
@@ -924,7 +954,6 @@ fn step(
         step.result = Cycle::Conflicts;
         step.others = Some(others_of(conn, &comparison.changes, &conflicts, &names));
         step.conflicts = conflicts;
-        write_out(conn, folder, &mut step)?;
         return Ok(step);
     }
     let taken: Vec<&Change> =
@@ -934,16 +963,53 @@ fn step(
         step.applied = true;
         step.result = Cycle::Applied;
     }
-    write_out(conn, folder, &mut step)?;
     Ok(step)
 }
 
-/// Ends a step with the apply left for later: only this copy's changes go out.
-fn defer(conn: &Connection, folder: &Path, mut step: Step) -> Result<Step, CommandError> {
+/// Leaves the apply for later: only this copy's changes go out.
+fn defer(mut step: Step) -> Step {
     step.result = Cycle::Deferred;
     step.deferred = true;
-    write_out(conn, folder, &mut step)?;
-    Ok(step)
+    step
+}
+
+/// How many content hashes are saved between commits.
+const HASHES_AT_ONCE: usize = 100;
+
+/// Saves the content hashes still missing (042 SC-007), letting in whatever
+/// waits for the database after each one. A stop keeps those saved.
+fn fill_hashes(
+    session: &Session,
+    id: SessionId,
+    guard: &OperationGuard<'_>,
+) -> Result<(), CommandError> {
+    loop {
+        // Not a save of the collection, so not recorded as one.
+        let more = session.trial_open(id, |open| {
+            if guard.is_canceled() {
+                return Err(stopped());
+            }
+            let missing = link::unhashed(&open.conn)?;
+            if missing.is_empty() {
+                return Ok(false);
+            }
+            let tx = open.conn.unchecked_transaction().map_err(CommandError::from_db)?;
+            let mut saved = 0;
+            for item in missing.iter().take(HASHES_AT_ONCE) {
+                link::save_hash(&tx, item)?;
+                saved += 1;
+                if guard.is_canceled() || session.anyone_waiting() {
+                    break;
+                }
+            }
+            tx.commit().map_err(CommandError::from_db)?;
+            Ok(saved < missing.len())
+        })?;
+        if !more {
+            return Ok(());
+        }
+        session.let_waiters_in();
+    }
 }
 
 /// Writes what there is to say at the end of a step.
@@ -1140,6 +1206,9 @@ pub mod ops {
         work: impl FnOnce(&OpenDatabase, &OperationGuard<'_>) -> R<T>,
     ) -> R<T> {
         let guard = begin_exchange_as(session, id, kind, true)?;
+        // Before the work, which holds the database until it ends and would
+        // otherwise hash whatever is missing in that one hold (042 SC-007).
+        fill_hashes(session, id, &guard)?;
         let watch = watch_of(session, id, Some(guard.cancel_flag()))?;
         session.write_open(id, |open| {
             if guard.is_canceled() {
@@ -1147,6 +1216,72 @@ pub mod ops {
             }
             link::watching(watch, || work(open, &guard))
         })
+    }
+
+    /// The work of a cycle and the folder's listing it saw: reading, applying
+    /// and writing each hold the database, and pages are let in between
+    /// (042 SC-007).
+    fn cycle(
+        session: &Session,
+        id: SessionId,
+        folder: &Path,
+        copy: &str,
+        guard: &OperationGuard<'_>,
+    ) -> R<(Step, Option<BTreeSet<String>>)> {
+        let at = now_text(session);
+        fill_hashes(session, id, guard)?;
+        let watch = watch_of(session, id, Some(guard.cancel_flag()))?;
+        let names = link::watching(watch.clone(), || listing(folder, copy));
+        let canceled = || guard.is_canceled();
+        let still = || if canceled() { Err(stopped()) } else { Ok(()) };
+        let read = session.write_open(id, |open| {
+            still()?;
+            link::watching(watch.clone(), || read_step(&open.conn, folder, &canceled))
+        })?;
+        if read.comparison.is_none() {
+            session.write_open(id, |open| {
+                open.exchange.apply_waiting.set(false);
+                open.exchange.sent.set(read.step.sent());
+                Ok(())
+            })?;
+            return Ok((read.step, names));
+        }
+        session.let_waiters_in();
+        let mut found = session.write_open(id, |open| {
+            still()?;
+            // A comparison's rows are on the screen, as a form is (042 FR-007).
+            let comparing = open.exchange.compare.is_some();
+            let form_open = || comparing || session.record_form_open(id);
+            link::watching(watch.clone(), || {
+                // Something saved since the reading: compared again, and this
+                // time applied without letting go.
+                let read = if open.conn.total_changes() == read.changes {
+                    read
+                } else {
+                    read_step(&open.conn, folder, &canceled)?
+                };
+                let found = match read.comparison {
+                    Some(compared) => apply_step(
+                        &open.conn, folder, &form_open, at, &canceled, read.step, compared,
+                    )?,
+                    None => read.step,
+                };
+                open.exchange.apply_waiting.set(found.deferred);
+                Ok(found)
+            })
+        })?;
+        // A notice or an unreachable folder found by comparing again ends it.
+        if found.notice_waiting || found.unread {
+            return Ok((found, names));
+        }
+        session.let_waiters_in();
+        session.write_open(id, |open| {
+            still()?;
+            link::watching(watch, || write_out(&open.conn, folder, &mut found))?;
+            open.exchange.sent.set(found.sent());
+            Ok(())
+        })?;
+        Ok((found, names))
     }
 
     /// One cycle (042 FR-003 to FR-007). Only the session `id` is worked on.
@@ -1162,23 +1297,8 @@ pub mod ops {
             Err(err) => return Err(err),
         };
         log::debug!("exchanging changes");
-        let at = now_text(session);
-        let watch = watch_of(session, id, Some(guard.cancel_flag()))?;
-        let names = link::watching(watch.clone(), || listing(&folder, &copy));
-        let found = session.write_open(id, |open| {
-            // A comparison's rows are on the screen, as a form is (042 FR-007).
-            let comparing = open.exchange.compare.is_some();
-            let form_open = || comparing || session.record_form_open(id);
-            let found = link::watching(watch, || {
-                step(&open.conn, &folder, &form_open, at, &|| guard.is_canceled())
-            });
-            if let Ok(found) = &found {
-                open.exchange.apply_waiting.set(found.deferred);
-                open.exchange.sent.set(found.sent());
-            }
-            found
-        });
-        let found = match found {
+        let found = cycle(session, id, &folder, &copy, &guard);
+        let (found, names) = match found {
             Ok(found) => found,
             // A stop (a lock, a close, a quit) is not a failure to report.
             Err(_) if guard.is_canceled() => return Ok(Outcome::of(Cycle::Nothing)),
@@ -2222,10 +2342,10 @@ pub mod ops {
 mod tests {
     use super::*;
 
-    // A stop after the compare ends the step with an error, so nothing it found
+    // A stop after the compare ends the reading with an error, so nothing it found
     // (which is nothing) replaces what the last cycle listed (042 research.md §2).
     #[test]
-    fn a_step_stopped_after_the_compare_is_an_error() {
+    fn a_reading_stopped_after_the_compare_is_an_error() {
         let dir = tempfile::TempDir::new().unwrap();
         let passphrase = Passphrase::from_input("a long enough test passphrase".to_owned());
         let machine = crate::services::machine_settings::MachineIdentity {
@@ -2239,7 +2359,7 @@ mod tests {
         let other = dir.path().join("Theirs.hoplodex");
         link::make_copy(&conn, &machine, &passphrase, &other, &folder, "A", "B").unwrap();
 
-        assert!(step(&conn, &folder, &|| false, String::new(), &|| true).is_err());
+        assert!(read_step(&conn, &folder, &|| true).is_err());
     }
 }
 

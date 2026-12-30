@@ -9,8 +9,10 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use hoplodex_lib::commands::documents::ops as documents;
 use hoplodex_lib::commands::firearms::ops as firearm_ops;
 use hoplodex_lib::db;
+use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::services::link::{self, Answer, Choice, Status};
 use hoplodex_lib::services::machine_settings::MachineIdentity;
 use rusqlite::Connection;
@@ -72,6 +74,12 @@ pub fn seed(path: &Path, here: &MachineIdentity) -> (String, std::path::PathBuf)
     ] {
         must(firearm_ops::create_firearm(&main, &input, false, None), "a linked firearm");
     }
+
+    // Its saved content hash is made as the copies are (042 SC-007).
+    must(
+        documents::add_document(&main, RecordRef::Firearm(1), b"Receipt\n", "receipt.txt"),
+        "a linked document",
+    );
 
     let copy = |name: &str| {
         let at = dir.join("other-computers").join(name);
