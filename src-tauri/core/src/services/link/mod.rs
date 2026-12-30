@@ -200,6 +200,8 @@ pub mod testing {
         ComparisonCopied,
         ComparisonChecked,
         ComparisonUpgraded,
+        /// A record of another copy is about to be compared for a listing.
+        ListingRecord,
     }
 
     type Hook = (Step, Box<dyn Fn()>);
@@ -1393,6 +1395,7 @@ fn differences(conn: &Connection, other: &Connection) -> Result<Vec<Item>> {
     let mut items = Vec::new();
     for (table, kind) in record::RECORD_TABLES {
         for uid in uids(other, table)? {
+            testing::check(Step::ListingRecord)?;
             if !apply::exists(conn, kind, &uid)? {
                 items.push(item(kind, &uid, "added", Act::Add));
                 continue;

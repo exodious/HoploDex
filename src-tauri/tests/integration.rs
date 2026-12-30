@@ -144,6 +144,7 @@ mod record_identifier_test;
 mod record_numbers_test;
 mod registration_test;
 mod released_migrations_test;
+mod remaining_waits_lock_test;
 mod restore_apply_test;
 mod restore_budget_test;
 mod restore_compare_test;

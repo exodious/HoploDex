@@ -35,30 +35,30 @@ use hoplodex_lib::session::{Session, lifecycle};
 use rusqlite::{Connection, ffi};
 use tempfile::TempDir;
 
-const HANG: Duration = Duration::from_secs(30);
+pub(crate) const HANG: Duration = Duration::from_secs(30);
 const NEW_PASSPHRASE: &str = "a much longer passphrase of several words";
 /// A large value nothing reads, so most of the file's pages are its own.
 const BIG_VALUE: &str =
     "CREATE TABLE filler (content BLOB); INSERT INTO filler VALUES (zeroblob(4000000));";
 
-fn screen_lock(session: &Session, machine: &MachineSettings) {
+pub(crate) fn screen_lock(session: &Session, machine: &MachineSettings) {
     lifecycle::screen_locked(session, machine);
 }
 
 /// *Lock now* as the app runs it.
-fn lock_now(session: &Session, machine: &MachineSettings) {
+pub(crate) fn lock_now(session: &Session, machine: &MachineSettings) {
     databases::lock_database(session, session.current_id(), machine, None).ok();
 }
 
-fn quit(session: &Session, machine: &MachineSettings) {
+pub(crate) fn quit(session: &Session, machine: &MachineSettings) {
     lifecycle::quit(session, machine);
 }
 
-const EVERY_LOCK: [(&str, Lock); 3] =
+pub(crate) const EVERY_LOCK: [(&str, Lock); 3] =
     [("sleep", sleep), ("screen lock", screen_lock), ("Lock now", lock_now)];
 
 /// Whether `done` came true before [`HANG`].
-fn wait_for(done: impl Fn() -> bool) -> bool {
+pub(crate) fn wait_for(done: impl Fn() -> bool) -> bool {
     let start = Instant::now();
     while !done() {
         if start.elapsed() > HANG {
@@ -71,7 +71,7 @@ fn wait_for(done: impl Fn() -> bool) -> bool {
 
 /// A lock landed from inside the work it is to stop.
 #[derive(Clone)]
-struct Trip {
+pub(crate) struct Trip {
     session: Session,
     machine: Arc<MachineSettings>,
     lock: Lock,
@@ -80,7 +80,7 @@ struct Trip {
 }
 
 impl Trip {
-    fn new(session: &Session, machine: &Arc<MachineSettings>, lock: Lock) -> Self {
+    pub(crate) fn new(session: &Session, machine: &Arc<MachineSettings>, lock: Lock) -> Self {
         let (session, machine) = (session.clone(), Arc::clone(machine));
         Self { session, machine, lock, thread: Arc::default(), took_effect: Arc::default() }
     }
@@ -90,7 +90,7 @@ impl Trip {
     /// once it has been taken in. No assertion here, since this also runs
     /// inside SQLite, where a panic aborts: [`finish`](Self::finish) fails a
     /// lock that did neither before [`HANG`].
-    fn land(&self) {
+    pub(crate) fn land(&self) {
         let mut thread = self.thread.lock().unwrap();
         if thread.is_some() {
             return;
@@ -112,7 +112,7 @@ impl Trip {
         self.took_effect.store(took_effect, Ordering::SeqCst);
     }
 
-    fn finish(&self) {
+    pub(crate) fn finish(&self) {
         let thread = self.thread.lock().unwrap().take().expect("the work never reached the point");
         assert!(wait_for(|| thread.is_finished()), "the lock never returned");
         thread.join().unwrap();
@@ -121,7 +121,7 @@ impl Trip {
 }
 
 /// Calls `run` inside the statements on `conn`, every 1000 of SQLite's steps.
-fn inside_statements(conn: &Connection, run: impl Fn() + 'static) {
+pub(crate) fn inside_statements(conn: &Connection, run: impl Fn() + 'static) {
     unsafe extern "C" fn ran(run: *mut c_void) -> c_int {
         // SAFETY: leaked below, so it outlives the connection.
         let run = unsafe { &*run.cast::<Box<dyn Fn()>>() };
@@ -135,7 +135,7 @@ fn inside_statements(conn: &Connection, run: impl Fn() + 'static) {
 }
 
 /// Lands the lock as `conn` next commits.
-fn inside_commit(conn: &Connection, trip: Trip) {
+pub(crate) fn inside_commit(conn: &Connection, trip: Trip) {
     unsafe extern "C" fn committing(trip: *mut c_void) -> c_int {
         // SAFETY: leaked below, so it outlives the connection.
         unsafe { &*trip.cast::<Trip>() }.land();
@@ -149,7 +149,11 @@ fn inside_commit(conn: &Connection, trip: Trip) {
 /// The hooks for a new copy in `dir`: the lock lands inside the database check
 /// (held there until it has been asked to stop), and `checked` counts the
 /// checks that ran to their end.
-fn lock_in_the_check(dir: &Path, trip: &Trip, checked: &Arc<AtomicUsize>) -> testing::Scope {
+pub(crate) fn lock_in_the_check(
+    dir: &Path,
+    trip: &Trip,
+    checked: &Arc<AtomicUsize>,
+) -> testing::Scope {
     let (trip, checked) = (trip.clone(), Arc::clone(checked));
     testing::scope(dir)
         .at_point(Point::CheckingCopy, move |conn| {
@@ -173,7 +177,7 @@ fn damage_the_middle(path: &Path) {
     file.write_all(&byte).unwrap();
 }
 
-fn lock_on_screen_lock(session: &Session, machine: &MachineSettings) {
+pub(crate) fn lock_on_screen_lock(session: &Session, machine: &MachineSettings) {
     databases::update_lock_settings(
         session,
         session.current_id(),
@@ -185,7 +189,7 @@ fn lock_on_screen_lock(session: &Session, machine: &MachineSettings) {
 
 /// What *Open a database* was told a lock stopped: the operation, and whether
 /// it says a lock other than sleep did.
-fn reported_stopped(events: &TestEvents) -> Vec<(String, Option<bool>)> {
+pub(crate) fn reported_stopped(events: &TestEvents) -> Vec<(String, Option<bool>)> {
     events
         .payloads("notice")
         .into_iter()
