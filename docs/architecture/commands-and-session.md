@@ -371,7 +371,8 @@ shows, in a cycle and in a settle, as the one *too many files* problem. Removing
 unlinking and giving up on a file go ahead, by names only; tidying and re-keying wait.
 A cycle holds the session's mutex in steps, not from start to end (042 SC-007): first
 `fill_hashes` saves the content hashes still missing, then reading, applying and writing each
-take it, and between steps, and after any one hash, whatever already waits for the database is
+take it (with `fill_hashes` again before writing, for what just arrived; if it fails, the write
+hashes what is left), and between steps, and after any one hash, whatever already waits for the database is
 served first (`Session::let_waiters_in`, counted in `Session`'s one `lock`, since releasing the
 mutex alone would let the same thread take it back). A stop is asked at the start of every step.
 Where something was saved between reading and applying (the connection's `total_changes`), the

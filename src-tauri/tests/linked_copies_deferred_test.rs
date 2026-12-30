@@ -3,6 +3,8 @@
 //! and a failing quiet-stretch cycle (042 FR-005, FR-007, FR-009, decision 4a). Real encrypted databases and
 //! a real exchange folder; each "installation" has its own session and config.
 
+use crate::import_db_sources_test::seed;
+use crate::linked_copies_apply_lock_test::on_statement;
 use crate::linked_copies_support::Folder;
 use crate::passphrase_dialog_test::{Scripted, ScriptedDialog};
 use crate::support::{
@@ -12,7 +14,8 @@ use crate::support::{
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use hoplodex_lib::commands::documents::ops as documents;
@@ -34,6 +37,7 @@ use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::sandbox::{ByDocument, Reach};
 use hoplodex_lib::session::grants::PickKind;
 use hoplodex_lib::session::{Session, SessionId, lifecycle};
+use rusqlite::ffi;
 use tempfile::TempDir;
 
 pub(crate) struct Desk {
@@ -1205,4 +1209,58 @@ fn a_quit_overwrites_the_stopped_linked_copy_on_the_making_thread() {
 
     assert_eq!(deleted_on.try_recv().unwrap(), std::thread::current().id());
     assert!(!destination.exists());
+}
+
+// 042 SC-007.
+#[test]
+fn photos_that_arrive_are_hashed_with_pages_let_in() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let id = a.add("Anvil", "DF-90");
+    a.session
+        .write(a.id(), |conn| {
+            seed::photo(conn, RecordRef::Firearm(id), "front.png");
+            seed::photo(conn, RecordRef::Firearm(id), "back.png");
+            Ok(())
+        })
+        .unwrap();
+    a.exchange(Why::Now);
+
+    let answer = Arc::new(Mutex::new(None));
+    let request = Arc::new(Mutex::new(None));
+    let (session, events) = (b.session.clone(), b.events.clone());
+    let (seen, slot) = (answer.clone(), request.clone());
+    b.session
+        .write(b.id(), |conn| {
+            on_statement(conn, ffi::SQLITE_TRACE_PROFILE, move |sql| {
+                let hash_saved =
+                    sql.trim_start().starts_with("INSERT") && sql.contains("content_digest");
+                if !hash_saved || slot.lock().unwrap().is_some() {
+                    return;
+                }
+                let (waiting, waited) = mpsc::channel();
+                events.on_waiting(move || {
+                    let _ = waiting.send(());
+                });
+                let (session, seen) = (session.clone(), seen.clone());
+                *slot.lock().unwrap() = Some(thread::spawn(move || {
+                    session
+                        .read(session.current_id(), |conn| {
+                            let sql = "SELECT count(*) FROM content_digest";
+                            *seen.lock().unwrap() =
+                                Some(conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap());
+                            Ok(())
+                        })
+                        .unwrap();
+                }));
+                waited.recv_timeout(Duration::from_secs(30)).expect("the request never waited");
+            });
+            Ok(())
+        })
+        .unwrap();
+
+    assert_eq!(b.exchange(Why::Now), Cycle::Applied);
+    request.lock().unwrap().take().expect("nothing was hashed").join().unwrap();
+
+    assert_eq!(*answer.lock().unwrap(), Some(1), "answered only after both were hashed");
 }

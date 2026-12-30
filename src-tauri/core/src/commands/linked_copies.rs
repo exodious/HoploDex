@@ -1275,6 +1275,10 @@ pub mod ops {
             return Ok((found, names));
         }
         session.let_waiters_in();
+        if let Err(err) = fill_hashes(session, id, guard) {
+            log::warn!("content hashes couldn't be saved: {}", err.code);
+        }
+        session.let_waiters_in();
         session.write_open(id, |open| {
             still()?;
             link::watching(watch, || write_out(&open.conn, folder, &mut found))?;
