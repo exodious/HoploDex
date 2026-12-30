@@ -564,15 +564,29 @@ fn check(
     conn.query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get::<_, i64>(0))
         .map_err(OpenError::classify)?;
 
+    let interrupted = || {
+        OpenError::Internal(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_INTERRUPT),
+            None,
+        ))
+    };
     // It returns a row for each page that fails, and none when all pass.
-    if every_page
-        && conn
+    if every_page {
+        #[cfg(feature = "upgrade-test-steps")]
+        let _ = upgrade::testing::reach(upgrade::testing::Point::CheckingPages, path, Some(&conn));
+        // Nothing interrupts the page check, so a stop asked before it is
+        // heeded first (003 FR-037).
+        if stop() {
+            return Err(interrupted());
+        }
+        if conn
             .prepare("PRAGMA cipher_integrity_check")
             .and_then(|mut stmt| stmt.query([])?.next().map(|row| row.is_some()))
             .map_err(OpenError::classify)?
-    {
-        log::error!("the copy {} failed its checks", crate::logging::place(path));
-        return Err(OpenError::Damaged);
+        {
+            log::error!("the copy {} failed its checks", crate::logging::place(path));
+            return Err(OpenError::Damaged);
+        }
     }
     // Before `integrity_check`: a file that isn't a HoploDex database, or is
     // a newer one's, is told so, not that it's damaged.
@@ -580,10 +594,7 @@ fn check(
     #[cfg(feature = "upgrade-test-steps")]
     let _ = upgrade::testing::reach(upgrade::testing::Point::CheckingCopy, path, Some(&conn));
     if stop() {
-        return Err(OpenError::Internal(rusqlite::Error::SqliteFailure(
-            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_INTERRUPT),
-            None,
-        )));
+        return Err(interrupted());
     }
     let (conn, integrity) = stoppable(conn, stop, |conn| {
         conn.query_row("PRAGMA integrity_check", [], |row| row.get::<_, String>(0))

@@ -594,7 +594,7 @@ pub mod ops {
         // and even with automatic backups off: it makes the restore
         // undoable (003 FR-028). Without it there is no restore.
         progress(events, RestorePhase::SavingCurrent, 0, current_len);
-        let saved = backups::make_backup(
+        let (saved, overwrite) = backups::make_backup_leaving_stopped(
             machine,
             BackupJob {
                 conn: &open.conn,
@@ -617,6 +617,9 @@ pub mod ops {
             Ok(_) => {}
             Err(BackupFailure::Stopped) => {
                 delete_after_stop(session, &target);
+                if let Some(overwrite) = overwrite {
+                    session.spawn_tracked(overwrite);
+                }
                 return Err(stopped());
             }
             Err(failure) => {

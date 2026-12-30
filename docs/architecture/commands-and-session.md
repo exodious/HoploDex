@@ -306,7 +306,11 @@ thread that was making it, so the exit can't cut the overwrite short.
 
 A restore registers `Restore` with `set_stops_with_session`, so every lock, close,
 quit and sleep stops the copy, its check and upgrade, and the backup of the current
-file; the half-made copy goes as a passphrase change's does. The last check for a
+file; the half-made copy goes as a passphrase change's does. A half-made backup of
+the current file is moved aside and overwritten on a tracked thread too
+(`backups::make_backup_leaving_stopped`), listed in `machine.json`'s
+`stoppedBackups` until it is gone, so the next launch removes one a crash left.
+Every other backup removes its own before it returns. The last check for a
 stop is just before the file is replaced: from there it finishes, marked
 `set_replacing`, and isn't reported stopped. Over a database that doesn't open there
 is nothing to lock, but a sleep, a screen lock that locks, a quit and a shutdown still

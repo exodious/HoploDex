@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
@@ -206,6 +206,11 @@ struct MachineFile {
     unfinished_backup: Option<UnfinishedBackup>,
     #[serde(default)]
     unfinished_backup_move: Option<UnfinishedBackupMove>,
+    /// Partial files of stopped backups not yet overwritten (003 FR-037), for
+    /// the next launch to remove. Apart from `unfinished_backup`, which a later
+    /// backup replaces.
+    #[serde(default)]
+    stopped_backups: Vec<PathBuf>,
     /// Read entry by entry (009 research.md §15): a notice this version
     /// doesn't know is dropped, not the whole file.
     #[serde(default, deserialize_with = "lenient_notices")]
@@ -386,6 +391,14 @@ where
     Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
+fn update_file(path: &Path, file: &Mutex<MachineFile>, change: impl FnOnce(&mut MachineFile)) {
+    let mut file = file.lock().expect("machine settings mutex poisoned");
+    change(&mut file);
+    if let Err(err) = write_atomically(path, &file) {
+        log::error!("could not write {}: {err}", crate::logging::place(path));
+    }
+}
+
 impl MachineFile {
     fn fresh() -> io::Result<Self> {
         Ok(Self {
@@ -396,6 +409,7 @@ impl MachineFile {
             made_backups: Vec::new(),
             unfinished_backup: None,
             unfinished_backup_move: None,
+            stopped_backups: Vec::new(),
             notices: Vec::new(),
             document_opening: DocumentOpening::default(),
             pdf_preview_hold: None,
@@ -432,7 +446,7 @@ impl MachineFile {
 /// [`with_keyring`](Self::with_keyring).
 pub struct MachineSettings {
     path: PathBuf,
-    file: Mutex<MachineFile>,
+    file: Arc<Mutex<MachineFile>>,
     keyring: Keyring,
 }
 
@@ -469,7 +483,11 @@ impl MachineSettings {
             Err(err) if err.kind() == io::ErrorKind::NotFound => {
                 let fresh = MachineFile::fresh()?;
                 write_atomically(&path, &fresh)?;
-                return Ok(Self { path, file: Mutex::new(fresh), keyring: Keyring::off() });
+                return Ok(Self {
+                    path,
+                    file: Arc::new(Mutex::new(fresh)),
+                    keyring: Keyring::off(),
+                });
             }
             Err(_) => None,
         };
@@ -484,7 +502,7 @@ impl MachineSettings {
             }
         };
         forget_unchosen_backup_folders(&mut file);
-        Ok(Self { path, file: Mutex::new(file), keyring: Keyring::off() })
+        Ok(Self { path, file: Arc::new(Mutex::new(file)), keyring: Keyring::off() })
     }
 
     /// The same settings with `keyring` as this computer's keyring.
@@ -502,11 +520,7 @@ impl MachineSettings {
 
     /// Applies `change` and writes the file.
     fn update(&self, change: impl FnOnce(&mut MachineFile)) {
-        let mut file = self.lock();
-        change(&mut file);
-        if let Err(err) = write_atomically(&self.path, &file) {
-            log::error!("could not write {}: {err}", crate::logging::place(&self.path));
-        }
+        update_file(&self.path, &self.file, change);
     }
 
     pub fn machine_id(&self) -> String {
@@ -1032,6 +1046,23 @@ impl MachineSettings {
 
     pub fn clear_unfinished_backup(&self) {
         self.update(|file| file.unfinished_backup = None);
+    }
+
+    pub fn stopped_backups(&self) -> Vec<PathBuf> {
+        self.lock().stopped_backups.clone()
+    }
+
+    pub(crate) fn add_stopped_backup(&self, partial: &Path) {
+        self.update(|file| file.stopped_backups.push(partial.to_owned()));
+    }
+
+    /// Takes a stopped backup's file off the list, for a thread that outlives
+    /// this borrow.
+    pub(crate) fn stopped_backup_forgetter(&self) -> impl FnOnce(&Path) + Send + 'static + use<> {
+        let (path, file) = (self.path.clone(), Arc::clone(&self.file));
+        move |partial| {
+            update_file(&path, &file, |file| file.stopped_backups.retain(|p| p != partial))
+        }
     }
 
     pub fn unfinished_backup_move(&self) -> Option<UnfinishedBackupMove> {

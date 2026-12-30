@@ -701,7 +701,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and removed when it is stopped or fails (`src-tauri/tests/incremental_reclaim_test.rs`)?
     Does it replace only a file that is still the one the close checked?
     Are the decrypted document copies and the preview gone before it starts, and does a sleep or shutdown stop it?
-  - Is a partial file securely deleted?
+  - Is a partial file securely deleted? A stopped restore's half-made backup is overwritten after the lock:
+    is it listed in `machine.json`'s `stoppedBackups` until it is gone, so the next start removes one left,
+    and never replaced or cleared by a later backup?
   - Is a changes file's database (041) copied out of the shared folder only beside the collection, after room is checked,
     exactly as long as its signed header says, and securely deleted when dropped or, after a stopped process, at the next start?
   - After each of a lock, an idle lock, a screen lock (even where the database stays open), a sleep, a shutdown,

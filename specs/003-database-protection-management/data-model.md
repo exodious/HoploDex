@@ -180,6 +180,8 @@ never collection data or secrets (research §11).
 }
 ```
 
+_Amended 2026-12-30: `stoppedBackups` lists the half-made backups of stopped restores still to be overwritten (see [commands and session](../../docs/architecture/commands-and-session.md))._
+
 _Amended 2026-12-10 (code scanning alert paths/cwe-73/src-tauri/src/session/grants.rs#is_server_or_device): an entry also has `located` (re-located and not opened since, [#62](https://github.com/exodious/HoploDex/issues/62)) and `picked` (that path was the user's pick in the file chooser). `located` without `picked` was written by an earlier version, whose path may be one the page named: it is unavailable without being looked up, until the user locates it again._
 
 Rules:

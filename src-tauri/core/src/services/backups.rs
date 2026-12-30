@@ -32,6 +32,10 @@ pub const DEFAULT_FOLDER_NAME: &str = "HoploDex backups";
 /// What a backup being written ends in, so no listing or open dialog takes
 /// it for a backup.
 const PARTIAL_SUFFIX: &str = ".partial";
+
+/// Added to a stopped backup's partial file while it waits to be overwritten,
+/// since the next backup may need the name.
+const STOPPED_SUFFIX: &str = ".stopped";
 /// Copies go in chunks of this size, stoppable between them.
 const COPY_CHUNK: u64 = 1024 * 1024;
 /// A deliberately slow copy speed, allowing for hard disks and network
@@ -833,7 +837,44 @@ pub fn make_backup(machine: &MachineSettings, job: BackupJob) -> Result<PathBuf,
 pub fn make_backup_of(
     machine: &MachineSettings,
     source: &CStr,
+    job: BackupJob,
+) -> Result<PathBuf, BackupFailure> {
+    backup(machine, source, job, None)
+}
+
+/// Overwrites a file a stopped backup left.
+pub(crate) type Overwrite = Box<dyn FnOnce() + Send>;
+
+/// [`make_backup`] for a restore, which a lock waits on (003 FR-037): a stopped
+/// backup's partial file isn't overwritten here. It is moved aside, recorded in
+/// `machine.json` until it is gone, and handed back as the work that overwrites
+/// it, for after the lock.
+pub(crate) fn make_backup_leaving_stopped(
+    machine: &MachineSettings,
+    job: BackupJob,
+) -> (Result<PathBuf, BackupFailure>, Option<Overwrite>) {
+    let mut left = None;
+    let made = backup(machine, c"main", job, Some(&mut left));
+    let overwrite = left.map(|partial: PathBuf| {
+        let forget = machine.stopped_backup_forgetter();
+        Box::new(move || {
+            #[cfg(feature = "upgrade-test-steps")]
+            crate::db::upgrade::testing::scratch_delete(&partial);
+            if remove_stopped(&partial) {
+                forget(&partial);
+            }
+        }) as Overwrite
+    });
+    (made, overwrite)
+}
+
+/// [`make_backup_of`]; with `leave`, a stopped backup's partial file is put
+/// there instead of being removed.
+fn backup(
+    machine: &MachineSettings,
+    source: &CStr,
     mut job: BackupJob,
+    leave: Option<&mut Option<PathBuf>>,
 ) -> Result<PathBuf, BackupFailure> {
     log::debug!("backing up {}", crate::logging::place(job.database_path));
     if let Some(version) = job.kind.before_upgrade_to()
@@ -876,8 +917,10 @@ pub fn make_backup_of(
     });
 
     let made = write_backup(&mut job, &source, out, &partial, &final_path);
-    if made.is_err() {
-        remove_partial(&partial);
+    match (&made, leave) {
+        (Err(CopyError::Stopped), Some(leave)) => *leave = Some(set_aside(machine, partial)),
+        (Err(_), _) => remove_partial(&partial),
+        (Ok(()), _) => {}
     }
     machine.clear_unfinished_backup();
     match made {
@@ -932,6 +975,30 @@ fn sqlite_as_io(err: rusqlite::Error) -> io::Error {
     io::Error::new(kind, crate::logging::db_error(&err))
 }
 
+/// Moves a stopped backup's partial file out of the next backup's way and
+/// records it, before the unfinished record goes, so that a crash at any point
+/// leaves one of the two naming it. Returns where it now is.
+fn set_aside(machine: &MachineSettings, partial: PathBuf) -> PathBuf {
+    let mut aside = partial.clone().into_os_string();
+    aside.push(STOPPED_SUFFIX);
+    let aside = PathBuf::from(aside);
+    machine.add_stopped_backup(&aside);
+    // Nothing already there is replaced (003 FR-026).
+    if fs::symlink_metadata(&aside).is_err() && fs::rename(&partial, &aside).is_ok() {
+        remove_journal(&partial);
+        return aside;
+    }
+    machine.add_stopped_backup(&partial);
+    machine.stopped_backup_forgetter()(&aside);
+    partial
+}
+
+/// Removes a stopped backup's file, and says whether it is gone.
+fn remove_stopped(partial: &Path) -> bool {
+    remove_partial(partial);
+    matches!(fs::symlink_metadata(partial), Err(err) if err.kind() == io::ErrorKind::NotFound)
+}
+
 /// Removes a backup that did not finish, with its journal if it has one.
 fn remove_partial(partial: &Path) {
     if let Err(err) = secure_delete::secure_delete_file(partial)
@@ -973,6 +1040,12 @@ pub fn sweep_unfinished(machine: &MachineSettings) {
             });
         }
         machine.clear_unfinished_backup();
+    }
+    // Stopped and reported already: only the file is left to remove.
+    for partial in machine.stopped_backups() {
+        if remove_stopped(&partial) {
+            machine.stopped_backup_forgetter()(&partial);
+        }
     }
     if let Some(record) = machine.unfinished_backup_move() {
         log::warn!(
@@ -1482,6 +1555,25 @@ mod tests {
             assert_eq!(machine.unfinished_backup(), None);
             assert_eq!(machine.take_notices().len(), notices, "before_upgrade {before_upgrade}");
         }
+    }
+
+    /// 003 FR-037: a stopped backup's file still there at launch is removed
+    /// and forgotten, without a notice.
+    #[test]
+    fn the_sweep_removes_a_stopped_backups_file() {
+        let config = tempfile::TempDir::new().unwrap();
+        let folder = tempfile::TempDir::new().unwrap();
+        let machine = MachineSettings::load(config.path()).unwrap();
+        let left = folder.path().join("A 2027-01-15 093012 3f9c0a12.hoplodex.partial.stopped");
+        fs::write(&left, b"half a backup").unwrap();
+        machine.add_stopped_backup(&left);
+
+        sweep_unfinished(&MachineSettings::load(config.path()).unwrap());
+
+        assert!(!left.exists());
+        let after = MachineSettings::load(config.path()).unwrap();
+        assert!(after.stopped_backups().is_empty());
+        assert!(after.take_notices().is_empty());
     }
 
     /// 009 FR-012: a chosen folder is absolute, exists and is a directory,
