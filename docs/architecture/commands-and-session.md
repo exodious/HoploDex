@@ -309,8 +309,9 @@ quit and sleep stops the copy, its check and upgrade, and the backup of the curr
 file; the half-made copy goes as a passphrase change's does. The last check for a
 stop is just before the file is replaced: from there it finishes, marked
 `set_replacing`, and isn't reported stopped. Over a database that doesn't open there
-is nothing to lock, so a sleep and a screen lock that locks are what stop it, a
-lock noted while the backup's key was derived included (`Session::lock_due_since`).
+is nothing to lock, but a sleep, a screen lock that locks, a quit and a shutdown still
+stop it, a lock noted while the backup's key was derived included
+(`Session::lock_due_since`).
 
 *Move here* registers `MoveLinkedCopy` the same way. Its last check is before the
 copy's keys change, so a stopped move leaves the file as it was.

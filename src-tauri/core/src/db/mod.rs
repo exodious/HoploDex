@@ -504,9 +504,8 @@ pub(crate) fn key_copy(path: &Path, passphrase: &Passphrase) -> rusqlite::Result
     Ok(conn)
 }
 
-/// Opens a restore's copy, which is to replace a database, with the
-/// passphrase it should have, and proves it sound
-/// before anything is replaced (003 research.md §4): every page's HMAC
+/// Opens a copy with the passphrase it should have, and proves it sound
+/// before anything is made of it (003 research.md §4): every page's HMAC
 /// (`cipher_integrity_check`), then [`check_schema`] (a HoploDex database, no
 /// migration this build doesn't know, and only the objects its steps make),
 /// then SQLite's own `integrity_check`. Returns the
@@ -543,8 +542,8 @@ pub(crate) fn check_read_copy(
 }
 
 /// [`check_copy`] for a copy just written from the open database (a passphrase
-/// change's, a new linked copy), which a lock interrupts once `stop` says so
-/// (003 FR-037). It leaves out `cipher_integrity_check`, as
+/// change's, a new linked copy) or a restore's copy of a backup, which a lock
+/// interrupts once `stop` says so (003 FR-037). It leaves out `cipher_integrity_check`, as
 /// [`check_read_copy`] does, but keeps `secure_delete` on: the caller rewrites
 /// rows on this connection, and the copy is kept.
 pub(crate) fn check_new_copy(
