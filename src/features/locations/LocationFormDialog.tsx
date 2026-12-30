@@ -160,13 +160,10 @@ function LocationForm({
     setServerError(null);
     // Read from the values: at a submit from the close question, `nameError`
     // doesn't yet show what was never submitted.
-    if (
-      name.trim() === "" ||
-      name.trim().length > MAX_SHORT_TEXT_CHARS ||
-      nameError ||
-      notesError
-    ) {
-      nameRef.current?.focus();
+    const nameRefused =
+      name.trim() === "" || name.trim().length > MAX_SHORT_TEXT_CHARS || Boolean(nameError);
+    if (nameRefused || notesError) {
+      if (nameRefused) nameRef.current?.focus();
       return false;
     }
     setSubmitting(true);
