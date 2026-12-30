@@ -134,6 +134,20 @@ fn deleting_a_photo_or_document_leaves_no_hash() {
     assert_eq!(number(a.conn(), "SELECT count(*) FROM content_digest"), 0);
 }
 
+// Criterion 4.
+#[test]
+fn changing_a_photo_or_documents_bytes_leaves_no_old_hash() {
+    let (_folder, a, _b) = pair_of_nodes();
+    for (table, column) in [("photos", "original_bytes"), ("document_attachments", "file_bytes")] {
+        let uid = text(a.conn(), &format!("SELECT uid FROM {table}"));
+        assert!(saved_hash(a.conn(), &uid).is_some(), "{table}: no hash to lose");
+
+        a.run(&format!("UPDATE {table} SET {column} = {column} || x'00'"));
+
+        assert_eq!(saved_hash(a.conn(), &uid), None, "{table}");
+    }
+}
+
 // --- A file from before the hashes --------------------------------------------
 
 /// Rewrites `name`, one of `writer`'s files, as a build without saved hashes
@@ -199,9 +213,12 @@ fn an_older_changes_file_applies_and_is_not_checked_for_a_match() {
     assert!(!mismatched(&found), "{found:?}");
     write(&b, &folder);
 
+    // By the copy that read the older file: the other one checks its files anyway.
     a.run("UPDATE firearms SET finish = 'current'");
-    let found = problems(&[&a, &b], &folder);
-    assert!(mismatched(&found), "a file of this version is checked again: {found:?}");
+    write(&a, &folder);
+    apply(&b, &folder, &Default::default());
+    let found = compare(&b, &folder).problems;
+    assert!(mismatched(&found), "B no longer checks A's files: {found:?}");
 }
 
 // --- What arrives while an exchange runs --------------------------------------
