@@ -68,6 +68,8 @@ _Amended by [spec 008](../008-hardening-batch/data-model.md): a `last_saved_vers
 
 _Amended by [spec 006](../006-accessory-links/data-model.md#entity-pending-changes-extended): `kind` also allows `'accessory'`, with the same modes as `'firearm'`._
 
+_Amended 2026-12-30: `kind` also allows `'location'`, with mode `'add'` or `'edit'` ([#491](https://github.com/exodious/HoploDex/issues/491))._
+
 At most one row (FR-039: one form open for editing at a time).
 
 | Column | Type | Rules |

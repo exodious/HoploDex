@@ -67,6 +67,8 @@ type PendingSummary = {
 };
 ```
 
+_Amended 2026-12-30: `PendingSummary.kind` and `Draft.kind` also take `"location"`, with mode `"add"` or `"edit"` ([#491](https://github.com/exodious/HoploDex/issues/491))._
+
 ## Commands (amended)
 
 ### `resolve_pending_changes` (amended: FR-003, research.md §6)

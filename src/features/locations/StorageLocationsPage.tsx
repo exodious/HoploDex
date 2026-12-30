@@ -61,8 +61,12 @@ export function StorageLocationsPage() {
     const resumed = scope.resumed?.draft;
     if (resumed?.kind !== "location") return;
     if (resumed.mode === "add") setAdding(true);
-    else setEditing(locations.find((l) => l.id === resumed.targetId) ?? null);
-  }, [scope, locations]);
+    else {
+      const location = locations.find((l) => l.id === resumed.targetId);
+      if (location) setEditing(location);
+      else if (loaded) void scope.resumeFailed("The storage location wasn't found.");
+    }
+  }, [scope, locations, loaded]);
 
   const total = locations.reduce((n, l) => n + l.value, 0) + unassigned.value;
   const hasUnassigned = unassigned.firearmCount + unassigned.accessoryCount > 0;
