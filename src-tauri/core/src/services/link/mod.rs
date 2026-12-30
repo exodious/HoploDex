@@ -885,6 +885,7 @@ pub fn compare(conn: &Connection, folder: &Path) -> Result<Comparison> {
         // that a later edit, photo or document of it counts as newer.
         let mut along: BTreeMap<(String, String), String> = BTreeMap::new();
         for item in items.iter().filter(|i| i.status.is_none()) {
+            folder::go_on()?;
             let Ok(source) = sources(item.source) else { continue };
             let owner = if compare::is_attachment(&item.kind) {
                 compare::owner_of(&source, &item.kind, &item.uid)?
@@ -906,15 +907,18 @@ pub fn compare(conn: &Connection, folder: &Path) -> Result<Comparison> {
                     &reading.files[item.source].found.writer,
                     false,
                 )?;
-                change.incoming = other().and_then(|o| compare::incoming(&o, item).ok().flatten());
-                if item.act == compare::Act::Add
-                    && let Some(more) = along.get(&(item.kind.clone(), item.uid.clone()))
-                {
-                    change.incoming.get_or_insert_default().push_str(more);
-                }
-                Some(change)
+                Some(folder::go_on().map(|()| {
+                    change.incoming =
+                        other().and_then(|o| compare::incoming(&o, item).ok().flatten());
+                    if item.act == compare::Act::Add
+                        && let Some(more) = along.get(&(item.kind.clone(), item.uid.clone()))
+                    {
+                        change.incoming.get_or_insert_default().push_str(more);
+                    }
+                    change
+                }))
             })
-            .collect();
+            .collect::<Result<_>>()?;
         let mut problems = compare::mismatches(conn, &me, &reading)?;
         problems.extend(reading.problems);
         let notices = state::notices(conn)?;

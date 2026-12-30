@@ -1108,7 +1108,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     a backup are checked without it too (`db::check_new_copy`), with `secure_delete` on, and an incoming changes
     file's database, whose signed length and hash are checked first, without it (`db::check_read_copy`).
     Does a lock, a sleep or a quit stop a restore only before its file is replaced, and *Move here* only before
-    the copy's keys change (`restore_lock_test.rs`, `remaining_waits_lock_test.rs`)?
+    the copy's keys change (`remaining_waits_lock_test.rs`, `lock_test.rs`)?
     Can that sweep, run by a second copy of the app (single-instance),
     delete a copy another running instance still has open?
     At most five sources are open at once,

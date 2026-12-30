@@ -289,6 +289,7 @@ pub fn fingerprint(conn: &Connection) -> Result<[u8; 32]> {
         let columns = stmt.column_count();
         let mut rows = sql(stmt.query([]))?;
         while let Some(row) = sql(rows.next())? {
+            super::folder::go_on()?;
             for i in 0..columns {
                 let (tag, bytes): (u8, Vec<u8>) = match sql(row.get_ref(i))? {
                     ValueRef::Null => (0, Vec::new()),
