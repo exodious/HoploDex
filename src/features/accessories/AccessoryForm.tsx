@@ -17,7 +17,11 @@ import { firstRefusedField, focusFormField } from "../../lib/formFocus";
 import { dollarsToInput, parseDollars } from "../../lib/money";
 import { MAX_LONG_TEXT_CHARS, MAX_SHORT_TEXT_CHARS, textLengthError } from "../../lib/textLimits";
 import { CommandFailure } from "../../services/tauriClient";
-import { useAccessoryKinds, useStorageLocations } from "../app/collectionStore";
+import {
+  NO_STORAGE_LOCATIONS,
+  useAccessoryKinds,
+  useStorageLocations,
+} from "../app/collectionStore";
 import { LocationSelect } from "../locations/LocationSelect";
 import { draftWithLocationText } from "../locations/locationDraft";
 import { useHostLocation, useLocationName } from "../locations/useHostLocation";
@@ -363,6 +367,8 @@ export function AccessoryForm({
   // one (014 FR-020; 029 research.md §7).
   useEffect(() => {
     if (
+      // Not before the list is read: a resumed form opens ahead of it (#491).
+      locations !== NO_STORAGE_LOCATIONS.locations &&
       form.storageLocationId !== "" &&
       !locations.some((location) => String(location.id) === form.storageLocationId)
     ) {

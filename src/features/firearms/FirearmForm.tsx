@@ -38,6 +38,7 @@ import { firstRefusedField, focusFormField } from "../../lib/formFocus";
 import { MAX_LONG_TEXT_CHARS, MAX_SHORT_TEXT_CHARS, textLengthError } from "../../lib/textLimits";
 import { CommandFailure } from "../../services/tauriClient";
 import {
+  NO_STORAGE_LOCATIONS,
   firearmName,
   useActionTypes,
   useFirearmTypes,
@@ -953,6 +954,8 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
   // one (014 FR-020; 029 research.md §7).
   useEffect(() => {
     if (
+      // Not before the list is read: a resumed form opens ahead of it (#491).
+      locations !== NO_STORAGE_LOCATIONS.locations &&
       form.storageLocationId !== "" &&
       !locations.some((location) => String(location.id) === form.storageLocationId)
     ) {

@@ -50,6 +50,8 @@ Enter on a checkbox row only toggles it, as the one-Enter rule asks (#44). A "Ne
 
 _Amended 2026-12-30: the storage location form's typed name and notes are now kept through a lock ([#491](https://github.com/exodious/HoploDex/issues/491)): from the Storage locations page or Move to location… as their own pending changes (`location`), and from a record or policy form as part of that form's. Dropping them was an oversight; step `0017_pending_changes_location` rebuilds `pending_changes`._
 
+_Amended 2026-12-30: a resumed firearm or accessory form keeps its chosen location while the list of locations is still being read. It used to drop it then, a fault that predates #491 ([#491](https://github.com/exodious/HoploDex/issues/491))._
+
 ## §8 Bulk moves
 
 **Decision**: one command moves any set of records, used by the selection bar and "Add firearms and accessories…". It leaves out disposed records and mounted records whose host isn't being moved, and returns each moved record's earlier location for Undo, as 023's Mark verified does. Only the selection bar offers Undo (FR-005). The bar keeps 023's focus behavior, including what #315 reports.
