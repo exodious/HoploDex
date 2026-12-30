@@ -5,6 +5,8 @@ import { render } from "../../test/sessionScope";
 import { CollectionContext } from "../app/collectionStore";
 import type { CollectionState } from "../app/collectionStore";
 import { LocationSelect } from "./LocationSelect";
+import { MoveToLocationDialog } from "./MoveToLocationDialog";
+import { currentDraft } from "../session/usePendingDraft";
 
 vi.mock("./storageLocationService", () => ({
   createStorageLocation: vi.fn().mockResolvedValue({ id: 9, name: "Safe", notes: null }),
@@ -72,5 +74,41 @@ describe("LocationSelect (029 FR-002)", () => {
     await user.type(await screen.findByLabelText(/Name/), "Safe");
     await user.click(screen.getByRole("button", { name: "Add storage location" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(9));
+  });
+});
+
+// #491, 029 FR-005: the same dialog opened from "Move to location…" has no
+// form beneath it that is kept, so its input is kept as its own.
+describe("New storage location from Move to location…", () => {
+  it("stages the typed input as a new storage location", async () => {
+    const user = userEvent.setup();
+    const moving = {
+      ...collection,
+      firearms: [],
+      accessories: [],
+      firearmsById: new Map(),
+      accessoriesById: new Map(),
+    } as unknown as CollectionState;
+    render(
+      <CollectionContext.Provider value={moving}>
+        <MoveToLocationDialog
+          open
+          onOpenChange={vi.fn()}
+          chosen={[{ kind: "firearm", id: 1 }]}
+          onMove={vi.fn()}
+        />
+      </CollectionContext.Provider>,
+    );
+    await user.click(screen.getByRole("combobox", { name: /^Move to/ }));
+    await user.click(await screen.findByRole("option", { name: "New storage location…" }));
+    await user.type(await screen.findByLabelText(/Name/), "Safe room");
+
+    expect(currentDraft()).toMatchObject({
+      kind: "location",
+      mode: "add",
+      targetId: null,
+      label: "New storage location",
+    });
+    expect(JSON.stringify(currentDraft()?.values)).toContain("Safe room");
   });
 });

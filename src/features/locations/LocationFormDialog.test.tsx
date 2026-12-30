@@ -1,11 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { CommandFailure } from "../../services/tauriClient";
-import { render } from "../../test/sessionScope";
+import { render, setResumedDraft } from "../../test/sessionScope";
+import { currentDraft } from "../session/usePendingDraft";
 import { CollectionContext } from "../app/collectionStore";
 import type { CollectionState } from "../app/collectionStore";
 import { LocationFormDialog } from "./LocationFormDialog";
+import type { StorageLocation } from "./types";
 
 const createStorageLocation = vi.fn();
 const updateStorageLocation = vi.fn();
@@ -119,5 +122,106 @@ describe("LocationFormDialog (029 FR-001, FR-002)", () => {
     const { onOpenChange } = renderDialog();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+});
+
+// #491: what is typed here is kept through a lock, as in the other forms.
+
+/** The dialog as a page holds it: it closes when it says so. */
+function Host({ location }: { location?: StorageLocation }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <CollectionContext.Provider value={{ refresh } as unknown as CollectionState}>
+      <LocationFormDialog open={open} onOpenChange={setOpen} location={location} />
+    </CollectionContext.Provider>
+  );
+}
+
+const cabin: StorageLocation = { id: 2, name: "Cabin", notes: "Old" };
+
+describe("LocationFormDialog unsaved input (003 FR-039)", () => {
+  afterEach(() => setResumedDraft(null));
+
+  it("stages typed input as a new location, and a resumed draft fills the form", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<Host />);
+    await user.type(screen.getByLabelText(/Name/), "Safe room");
+    await user.type(screen.getByLabelText("Notes"), "Behind the stairs");
+
+    const draft = currentDraft();
+    expect(draft).toMatchObject({
+      kind: "location",
+      mode: "add",
+      targetId: null,
+      label: "New storage location",
+    });
+
+    unmount();
+    setResumedDraft(draft);
+    render(<Host />);
+    expect(screen.getByLabelText(/Name/)).toHaveValue("Safe room");
+    expect(screen.getByLabelText("Notes")).toHaveValue("Behind the stairs");
+  });
+
+  it("resumes an edit over the saved location, and saving keeps nothing", async () => {
+    const user = userEvent.setup();
+    updateStorageLocation.mockResolvedValue({ ...cabin, name: "Lodge" });
+    const { unmount } = render(<Host location={cabin} />);
+    await user.clear(screen.getByLabelText(/Name/));
+    await user.type(screen.getByLabelText(/Name/), "Lodge");
+
+    const draft = currentDraft();
+    expect(draft).toMatchObject({
+      kind: "location",
+      mode: "edit",
+      targetId: 2,
+      label: "Cabin (edit)",
+    });
+
+    unmount();
+    setResumedDraft(draft);
+    render(<Host location={cabin} />);
+    expect(screen.getByLabelText(/Name/)).toHaveValue("Lodge");
+    expect(screen.getByLabelText("Notes")).toHaveValue("Old");
+
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(currentDraft()).toBeNull();
+  });
+
+  it("keeps nothing once Cancel discards the input", async () => {
+    const user = userEvent.setup();
+    render(<Host />);
+    await user.type(screen.getByLabelText(/Name/), "Safe room");
+    expect(currentDraft()).not.toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(await screen.findByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(currentDraft()).toBeNull();
+  });
+
+  it("keeps nothing for an untouched add or edit, or an edit put back as saved", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<Host />);
+    expect(currentDraft()).toBeNull();
+    unmount();
+
+    render(<Host location={cabin} />);
+    expect(currentDraft()).toBeNull();
+    await user.type(screen.getByLabelText(/Name/), "s");
+    await user.type(screen.getByLabelText(/Name/), "{Backspace}");
+    expect(currentDraft()).toBeNull();
+  });
+
+  it("shortens the label of a name at the 200-character limit", async () => {
+    const user = userEvent.setup();
+    const name = "A".repeat(200);
+    render(<Host location={{ id: 2, name, notes: null }} />);
+    await user.type(screen.getByLabelText("Notes"), "x");
+
+    const label = currentDraft()?.label ?? "";
+    expect(label).toContain("AAAAAAAAAA");
+    expect([...label].length).toBeLessThanOrEqual(200);
   });
 });

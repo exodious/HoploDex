@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { FIREARM_TYPES } from "../../test/collectionFixtures";
 import { fillRequired, render, resetServiceMocks } from "./firearmFormTestSupport";
@@ -9,6 +9,7 @@ import { FirearmForm, FORM_VERSION } from "./FirearmForm";
 import type { Firearm } from "./types";
 import type { RecordLabel } from "../mounts/types";
 import { render as renderBase, setResumedDraft } from "../../test/sessionScope";
+import { currentDraft } from "../session/usePendingDraft";
 
 beforeEach(resetServiceMocks);
 afterEach(() => setResumedDraft(null));
@@ -125,5 +126,61 @@ describe("FirearmForm storage location without a collection", () => {
     await fillRequired(user);
     await user.click(screen.getByRole("button", { name: "Add firearm" }));
     expect(onSubmit.mock.calls[0][0].storageLocationId).toBeNull();
+  });
+});
+
+/** Types in the storage location dialog that is on top. */
+async function typeNewLocation(user: ReturnType<typeof userEvent.setup>) {
+  const dialog = await screen.findByRole("dialog", { name: "Add storage location" });
+  await user.type(within(dialog).getByLabelText(/^Name/), "Safe room");
+  await user.type(within(dialog).getByLabelText("Notes"), "Behind the stairs");
+}
+
+/** The storage location dialog a resumed form opened on top of itself. */
+async function expectNewLocationReopened() {
+  const dialog = await screen.findByRole("dialog", { name: "Add storage location" });
+  expect(within(dialog).getByLabelText(/^Name/)).toHaveValue("Safe room");
+  expect(within(dialog).getByLabelText("Notes")).toHaveValue("Behind the stairs");
+}
+
+// #491: input typed in "New storage location…" is kept with this form.
+describe("FirearmForm with a new storage location typed on top (003 FR-039)", () => {
+  it.each([
+    ["untouched", ""],
+    ["changed", "Carry gun"],
+  ])("keeps it with the %s form, and reopens it on resume", async (_name, nickname) => {
+    const user = userEvent.setup();
+    const { unmount } = renderForm(<FirearmForm onSubmit={vi.fn()} />);
+    if (nickname) await user.type(screen.getByLabelText(/^Nickname/), nickname);
+    await user.click(locationField());
+    await user.click(await screen.findByRole("option", { name: "New storage location…" }));
+    await typeNewLocation(user);
+
+    const draft = currentDraft();
+    expect(draft).toMatchObject({ kind: "firearm", mode: "add", label: "New firearm" });
+    const values = JSON.stringify(draft?.values);
+    expect(values).toContain("Safe room");
+    expect(values).toContain("Behind the stairs");
+    expect(values).toContain(nickname);
+
+    unmount();
+    setResumedDraft(draft);
+    renderForm(<FirearmForm onSubmit={vi.fn()} />);
+    await expectNewLocationReopened();
+    expect(currentDraft()).toEqual(draft);
+  });
+
+  it("opens a draft kept before the two new values as before", () => {
+    setResumedDraft({
+      formVersion: 7,
+      kind: "firearm",
+      mode: "edit",
+      targetId: 4,
+      label: "Glock 19 (edit)",
+      values: { notes: "Kept earlier" },
+    });
+    renderForm(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);
+    expect(screen.getByLabelText(/^Notes/)).toHaveValue("Kept earlier");
+    expect(screen.queryByRole("dialog", { name: "Add storage location" })).not.toBeInTheDocument();
   });
 });

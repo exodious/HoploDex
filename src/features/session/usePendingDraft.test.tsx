@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { render } from "../../test/sessionScope";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import * as tauriClient from "../../services/tauriClient";
 import type { Draft } from "../databases/types";
+import { FirearmForm } from "../firearms/FirearmForm";
 import { FORM_VERSION, InsurancePolicyForm } from "../insurance/InsurancePolicyForm";
+import { CollectionContext } from "../app/collectionStore";
+import type { CollectionState } from "../app/collectionStore";
 import type { InsurancePolicy } from "../insurance/types";
 import { SessionScopeContext, createSessionScope } from "./sessionScope";
 import type { SessionScope } from "./sessionScope";
@@ -347,5 +350,39 @@ describe("usePendingDraft: resuming (003 FR-039, 008 research.md §6)", () => {
     const [notOurs, ours] = screen.getAllByLabelText(/Notes/);
     expect(notOurs).toHaveValue("");
     expect(ours).toHaveValue("Mine");
+  });
+});
+
+// #491: a new storage location typed over a form.
+describe("usePendingDraft: the close question with a storage location on top (003 FR-010)", () => {
+  const places = {
+    firearmTypes: { types: [] },
+    registrationClasses: { classes: [] },
+    firearms: [],
+    firearmsById: new Map(),
+    accessoriesById: new Map(),
+    storageLocations: {
+      locations: [],
+      unassigned: { firearmCount: 0, accessoryCount: 0, value: 0 },
+    },
+  } as unknown as CollectionState;
+
+  it.each([
+    ["names the form beneath when it has changes of its own", "Carry gun", "New firearm"],
+    ["names the storage location when the form beneath has none", "", "New storage location"],
+  ])("%s", async (_name, nickname, label) => {
+    const user = userEvent.setup();
+    render(
+      <CollectionContext.Provider value={places}>
+        <FirearmForm onSubmit={vi.fn()} />
+      </CollectionContext.Provider>,
+    );
+    if (nickname) await user.type(screen.getByLabelText(/^Nickname/), nickname);
+    await user.click(screen.getByRole("combobox", { name: "Storage location" }));
+    await user.click(await screen.findByRole("option", { name: "New storage location…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add storage location" });
+    await user.type(within(dialog).getByLabelText(/^Name/), "Safe room");
+
+    expect(getDirtyForm()?.label).toBe(label);
   });
 });
