@@ -85,6 +85,7 @@ mod linked_copies_compare_copy_lock_test;
 mod linked_copies_compare_lock_test;
 mod linked_copies_deferred_test;
 mod linked_copies_desktop_test;
+mod linked_copies_digest_test;
 mod linked_copies_faults_test;
 mod linked_copies_folder_test;
 mod linked_copies_hung_test;

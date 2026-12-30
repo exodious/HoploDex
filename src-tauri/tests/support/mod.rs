@@ -167,6 +167,7 @@ type EventHook = Arc<dyn Fn(&str, &serde_json::Value) + Send + Sync>;
 pub struct TestEvents {
     recorded: Mutex<Vec<(String, serde_json::Value)>>,
     hook: Mutex<Option<EventHook>>,
+    waiting: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 impl TestEvents {
@@ -174,6 +175,12 @@ impl TestEvents {
     #[allow(dead_code)]
     pub fn on_event(&self, hook: impl Fn(&str, &serde_json::Value) + Send + Sync + 'static) {
         *self.hook.lock().unwrap() = Some(Arc::new(hook));
+    }
+
+    /// Calls `hook` whenever a command is about to wait for the open database.
+    #[allow(dead_code)]
+    pub fn on_waiting(&self, hook: impl Fn() + Send + Sync + 'static) {
+        *self.waiting.lock().unwrap() = Some(Arc::new(hook));
     }
 
     fn record(&self, event: &str, payload: serde_json::Value) {
@@ -203,6 +210,14 @@ impl TestEvents {
 }
 
 impl SessionEvents for TestEvents {
+    fn waiting(&self, wait: &mut dyn FnMut()) {
+        let hook = self.waiting.lock().unwrap().clone();
+        if let Some(hook) = hook {
+            hook();
+        }
+        wait()
+    }
+
     fn emit(&self, event: &str, payload: serde_json::Value) {
         self.record(event, payload);
     }

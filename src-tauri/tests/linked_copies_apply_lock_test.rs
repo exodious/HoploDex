@@ -151,7 +151,7 @@ fn held_in_the_file(path: &Path) -> (BTreeMap<String, String>, String) {
     held(&keyed(path))
 }
 
-fn keyed(path: &Path) -> Connection {
+pub(crate) fn keyed(path: &Path) -> Connection {
     let conn = Connection::open(path).unwrap();
     conn.pragma_update(None, "key", TEST_PASSPHRASE).unwrap();
     db::cipher::apply_cipher_settings(&conn, "main").unwrap();
