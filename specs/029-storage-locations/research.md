@@ -48,6 +48,8 @@ Enter on a checkbox row only toggles it, as the one-Enter rule asks (#44). A "Ne
 
 **Decision**: the storage location dialog keeps no draft through a lock. Pending changes cover the record and policy forms and their dialogs (003 FR-039), and a new draft kind would need `pending_changes` rebuilt for two short fields. It asks before discarding typed input (`useCloseGuard`). The firearm, accessory and policy forms raise their `FORM_VERSION`; a resumed draft naming a location that no longer exists goes back to the saved value, as `CoverageDialog` does for a policy.
 
+_Amended 2026-12-30: the storage location form's typed name and notes are now kept through a lock ([#491](https://github.com/exodious/HoploDex/issues/491)): from the Storage locations page or Move to location… as their own pending changes (`location`), and from a record or policy form as part of that form's. Dropping them was an oversight; step `0017_pending_changes_location` rebuilds `pending_changes`._
+
 ## §8 Bulk moves
 
 **Decision**: one command moves any set of records, used by the selection bar and "Add firearms and accessories…". It leaves out disposed records and mounted records whose host isn't being moved, and returns each moved record's earlier location for Undo, as 023's Mark verified does. Only the selection bar offers Undo (FR-005). The bar keeps 023's focus behavior, including what #315 reports.

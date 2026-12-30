@@ -56,6 +56,7 @@ import { caliberGuessed, caliberHint, caliberReducer } from "./caliberDerivation
 import { CaliberSuggestion, GuessTag } from "./CaliberMarks";
 import type { CaliberAction, CaliberMode, CaliberState } from "./caliberDerivation";
 import { LocationSelect } from "../locations/LocationSelect";
+import { draftWithLocationText } from "../locations/locationDraft";
 import { useHostLocation, useLocationName } from "../locations/useHostLocation";
 import { NO_STORAGE_LOCATION } from "../locations/types";
 import { MountChooser } from "../mounts/MountChooser";
@@ -447,6 +448,10 @@ interface FormState {
   /** 029 FR-004: a location id, "" for none. Ignored on save while the firearm
    * is mounted, which shows its host's location instead. */
   storageLocationId: string;
+  /** Typed in "New storage location…" on top of this form, kept with its draft
+   * (#491); "" when that dialog holds nothing. */
+  newLocationName: string;
+  newLocationNotes: string;
   serialNumber: string;
   noSerialAttested: boolean;
   notes: string;
@@ -523,6 +528,8 @@ function toFormState(firearm?: FirearmFormProps["initialValues"]): FormState {
     actionTypeId: firearm?.actionTypeId == null ? "" : String(firearm.actionTypeId),
     mountedOn: firearm?.mountedOn ? (firearm.mount?.chain[0] ?? null) : null,
     storageLocationId: firearm?.storageLocationId == null ? "" : String(firearm.storageLocationId),
+    newLocationName: "",
+    newLocationNotes: "",
     serialNumber: firearm?.serialNumber ?? "",
     noSerialAttested: firearm?.noSerialAttested ?? false,
     notes: firearm?.notes ?? "",
@@ -1446,13 +1453,15 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
   const groupChanged = (fields: readonly Field[]) =>
     initialValues != null && fields.some((field) => changed.has(field));
 
+  const kept = draftWithLocationText(form);
   // Closing or quitting asks about unsaved input first (specs/003 FR-010),
   // and a lock keeps it (003 FR-039).
   useDirtyForm({
     label: initialValues ? `${firearmName(initialValues)} (edit)` : "New firearm",
     isDirty,
     submit: save,
-    draft: { ...target, values: form },
+    draft: { ...target, values: kept.values },
+    holdsText: kept.holdsText,
   });
 
   function handleSubmit(event: FormEvent) {
@@ -1778,6 +1787,12 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
             {/* 029 FR-004: a mounted firearm is where its host is. */}
             <div data-field="storageLocationId">
               <LocationSelect
+                newLocation={{
+                  name: form.newLocationName,
+                  notes: form.newLocationNotes,
+                  onChange: (newLocationName, newLocationNotes) =>
+                    setForm((prev) => ({ ...prev, newLocationName, newLocationNotes })),
+                }}
                 value={mountedLocation !== undefined ? mountedLocation : formLocation}
                 onChange={(id) => update("storageLocationId", id == null ? "" : String(id))}
                 disabled={form.mountedOn != null && !disposed}

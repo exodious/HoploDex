@@ -19,6 +19,7 @@ import { MAX_LONG_TEXT_CHARS, MAX_SHORT_TEXT_CHARS, textLengthError } from "../.
 import { CommandFailure } from "../../services/tauriClient";
 import { useAccessoryKinds, useStorageLocations } from "../app/collectionStore";
 import { LocationSelect } from "../locations/LocationSelect";
+import { draftWithLocationText } from "../locations/locationDraft";
 import { useHostLocation, useLocationName } from "../locations/useHostLocation";
 import { caliberGuessed, caliberHint, caliberReducer } from "../firearms/caliberDerivation";
 import { CaliberSuggestion, GuessTag } from "../firearms/CaliberMarks";
@@ -118,6 +119,10 @@ interface FormState {
   /** 029 FR-004: a location id, "" for none. Ignored on save while the accessory
    * is mounted, which shows its host's location instead. */
   storageLocationId: string;
+  /** Typed in "New storage location…" on top of this form, kept with its draft
+   * (#491); "" when that dialog holds nothing. */
+  newLocationName: string;
+  newLocationNotes: string;
   notes: string;
   estimatedValue: string;
   /** 023 FR-004, FR-009: as FirearmForm's. */
@@ -154,6 +159,8 @@ function toFormState(
     serialNumber: accessory?.serialNumber ?? "",
     storageLocationId:
       accessory?.storageLocationId == null ? "" : String(accessory.storageLocationId),
+    newLocationName: "",
+    newLocationNotes: "",
     mountedOn: accessory
       ? accessory.mountedOn
         ? (accessory.mount?.chain[0] ?? null)
@@ -606,13 +613,15 @@ export function AccessoryForm({
     },
   });
   const requestClose = useCloseGuard(isDirty, () => onCancel?.());
+  const kept = draftWithLocationText(form);
   useDirtyForm({
     label: initialValues
       ? `${accessoryNameText(initialValues.make, initialValues.model, ownKindName)} (edit)`
       : "New accessory",
     isDirty,
     submit: save,
-    draft: { ...target, values: form },
+    draft: { ...target, values: kept.values },
+    holdsText: kept.holdsText,
   });
 
   function handleSubmit(event: FormEvent) {
@@ -839,6 +848,12 @@ export function AccessoryForm({
           {/* 029 FR-004: a mounted accessory is where its host is. */}
           <div data-field="storageLocationId">
             <LocationSelect
+              newLocation={{
+                name: form.newLocationName,
+                notes: form.newLocationNotes,
+                onChange: (newLocationName, newLocationNotes) =>
+                  setForm((prev) => ({ ...prev, newLocationName, newLocationNotes })),
+              }}
               value={mountedLocation !== undefined ? mountedLocation : formLocation}
               onChange={(id) => update("storageLocationId", id == null ? "" : String(id))}
               disabled={form.mountedOn != null && !disposed}

@@ -20,7 +20,7 @@ const MAX_LABEL_CHARS: usize = 200;
 /// Checks a draft (003 data-model.md "Validation rules") and returns its values
 /// serialized, as `pending_changes.values_json` keeps them: at most 1 MiB,
 /// a kind and mode that go together (a firearm or an accessory in any
-/// mode, a policy only added or edited), and a target for everything but an add.
+/// mode, a policy or a storage location only added or edited), and a target for everything but an add.
 pub fn validate_draft(draft: &Draft) -> Result<String, CommandError> {
     let invalid = |field: &str, message: &str| {
         Err(CommandError::validation(
@@ -30,7 +30,9 @@ pub fn validate_draft(draft: &Draft) -> Result<String, CommandError> {
     };
     let pair_valid = match draft.kind {
         DraftKind::Firearm | DraftKind::Accessory => true,
-        DraftKind::Policy => matches!(draft.mode, DraftMode::Add | DraftMode::Edit),
+        DraftKind::Policy | DraftKind::Location => {
+            matches!(draft.mode, DraftMode::Add | DraftMode::Edit)
+        }
     };
     if !pair_valid {
         return invalid("mode", "This kind of form can't be kept in that mode.");
@@ -141,6 +143,7 @@ pub fn summary(conn: &Connection) -> Result<Option<PendingSummary>, CommandError
                 DraftKind::Firearm => "firearms",
                 DraftKind::Accessory => "accessories",
                 DraftKind::Policy => "insurance_policies",
+                DraftKind::Location => "storage_locations",
             };
             conn.query_row(
                 &format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE id = ?1)"),
