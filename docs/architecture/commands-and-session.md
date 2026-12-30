@@ -372,14 +372,14 @@ unlinking and giving up on a file go ahead, by names only; tidying and re-keying
 A cycle holds the session's mutex in steps, not from start to end (042 SC-007): first
 `fill_hashes` saves the content hashes still missing, then reading, applying and writing each
 take it (with `fill_hashes` again before writing, for what just arrived; if it fails, the write
-hashes what is left), and between steps, and after any one hash, whatever already waits for the database is
-served first (`Session::let_waiters_in`, counted in `Session`'s one `lock`, since releasing the
-mutex alone would let the same thread take it back). A stop is asked at the start of every step.
-Where something was saved between reading and applying (the connection's `total_changes`), the
-apply step compares again and applies in that one hold. Saving a hash is no save of the
-collection (`trial_open`). The writes the person asks for fill the hashes the same way before
-their own single hold.
-It runs as the operation `Exchange` (making a copy as `MakeLinkedCopy`), which a lock, close or sleep stops
+hashes what is left), and between steps, and after any one hash, whatever already waits for the
+database is served first (`Session::let_waiters_in`, counted in `Session`'s one `lock`, since
+releasing the mutex alone would let the same thread take it back). A stop is asked at the start of
+every step. Where something was saved between reading and applying (the connection's
+`total_changes`), the apply step compares again and applies in that one hold. Saving a hash is no
+save of the collection (`trial_open`). The writes the person asks for fill the hashes the same way
+before their own single hold.
+A cycle runs as the operation `Exchange` (making a copy as `MakeLinkedCopy`), which a lock, close or sleep stops
 (`set_stops_with_session`), and the idle lock ignores; so do the writes the person asks
 for (settle, make a copy, take from another copy, answer, remove, give up, unlink) and a
 comparison, which copies and checks the other file outside the session's lock.
