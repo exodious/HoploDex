@@ -270,10 +270,11 @@ holds one. `apply_restore` runs in `write_open` and a savepoint, as the operatio
 A copy that is only read (an older layout's here and in an import, and *Compare*'s)
 is checked with `db::check_read_copy`: the schema and `integrity_check`, not
 `cipher_integrity_check`, which reads every page in one statement SQLite can't
-interrupt (every page read is still authenticated). A new copy written from the open
-database (a passphrase change's, a new linked copy) is checked the same way, by
-`db::check_new_copy`; a restore's copy keeps `db::check_copy`, with both. A copy only
-read also has `secure_delete` off:
+interrupt (every page read is still authenticated). So is an incoming changes file's
+database. A new copy written from the open database (a passphrase change's, a new
+linked copy) and a restore's copy of a backup are checked the same way, by
+`db::check_new_copy`. *Move here* keeps both checks on the file it moves
+(`db::check_copy_unless`). A copy only read also has `secure_delete` off:
 it is overwritten whole, and zeroing what a table rebuild drops made that
 `DROP TABLE`, which can't be interrupted, several times longer. It still took 2.0 s
 and 2.9 s in two runs on a copy of about 1 GB older than `0004`, so a lock that lands
@@ -300,6 +301,25 @@ overwrite and a quit does. A passphrase change first moves its file to
 (#417); one left there is removed at a later open (`file_swap::remove_leftovers`).
 When the app is exiting (a quit or shutdown), a stopped linked copy is deleted on the
 thread that was making it, so the exit can't cut the overwrite short.
+
+## A lock during a restore, a move here, an exchange or a comparison
+
+A restore registers `Restore` with `set_stops_with_session`, so every lock, close,
+quit and sleep stops the copy, its check and upgrade, and the backup of the current
+file; the half-made copy goes as a passphrase change's does. The last check for a
+stop is just before the file is replaced: from there it finishes, marked
+`set_replacing`, and isn't reported stopped. Over a database that doesn't open there
+is nothing to lock, so a sleep and a screen lock that locks are what stop it, a
+lock noted while the backup's key was derived included (`Session::lock_due_since`).
+
+*Move here* registers `MoveLinkedCopy` the same way. Its last check is before the
+copy's keys change, so a stopped move leaves the file as it was.
+
+The exchange and the comparison with another copy already stop with the session.
+An incoming file's check and upgrade run under `db::stoppable`, and both the listing
+of what it holds (`compare::items`) and the listing of another copy's differences
+look for a stop between records (`folder::go_on`). A stopped check refuses nothing:
+the file is read again at the next exchange.
 
 ## Importing records from another database (032)
 

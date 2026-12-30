@@ -303,6 +303,8 @@ copy and leaves the original untouched.
 
 _Amended 2026-12-26: a passphrase change's copy is checked without `cipher_integrity_check`, one statement SQLite can't interrupt (every page read is still authenticated), so that a lock stops the check; a restore's keeps every check ([commands and the session](../../../docs/architecture/commands-and-session.md))._
 
+_Amended 2026-12-30: a restore's copy is checked without `cipher_integrity_check` too, so that a lock stops the check ([commands and the session](../../../docs/architecture/commands-and-session.md#a-lock-during-a-restore-a-move-here-an-exchange-or-a-comparison))._
+
 **Replacement protocol** (`services::file_swap`), with the database connection
 closed first (Windows cannot replace an open file):
 1. The verified copy sits at `<dir>/.<file>.new` (same folder, so the same volume).

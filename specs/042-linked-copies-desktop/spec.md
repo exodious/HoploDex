@@ -213,6 +213,7 @@ When *Linked copies* reports that copies no longer match, the person can choose 
 - **FR-012**: Every notice MUST be answered by the person before anything else is applied or written; no screen answers for them. A removal MUST first show what it cannot take back. After an accepted removal the person MUST be offered a passphrase change.
 - **FR-013**: Making a linked copy MUST be refused while another copy's changes wait to be applied, with *Exchange now* offered (owner's earlier decision, option B; 041 FR-003).
 - **FR-014**: *Move this copy here* MUST need a ticked confirmation and the passphrase typed in the app's own dialog; a linked copy of another computer MUST never be opened.
+  _Amended 2026-12-30: a sleep, or a screen lock that locks, stops the move until the copy's keys change, and it says the file was not changed ([commands and the session](../../docs/architecture/commands-and-session.md#a-lock-during-a-restore-a-move-here-an-exchange-or-a-comparison))._
 - **FR-015**: Unlinking MUST offer to send unsent changes first, MUST refuse an unreachable folder, and MUST say when it securely deletes every file of the link.
 - **FR-016**: Names, dates and messages written by other copies MUST be shown as plain text, with nothing interpreted as markup or a link.
 - **FR-017**: A copy's name MUST follow the database-name rule (120 characters, 200 bytes) and MUST never be taken from the computer.

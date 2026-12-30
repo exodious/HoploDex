@@ -129,6 +129,8 @@ const STOPPED_OPERATION: Record<OperationKind, string> = {
   moveBackups: "the move of its backups",
   upgrade: "an upgrade",
   makeLinkedCopy: "the making of a linked copy",
+  // Never in a notice: with nothing open, the move's own error says it.
+  moveLinkedCopy: "the move of a linked copy",
   checkImport: "the check of an import",
   // Never in a notice: a stopped rebuild just runs at the next close (#417).
   rebuild: "a rewrite of the file",
@@ -151,6 +153,9 @@ function stoppedText(notice: Extract<ChooserNotice, { kind: "operationStopped" }
   }
   if (notice.operation === "passphraseChange" && notice.byLock) {
     return `The passphrase change was stopped. ${name} still opens with its current passphrase.`;
+  }
+  if (notice.operation === "restore" && notice.byLock) {
+    return `The restore was stopped. Nothing was restored, and ${name} is unchanged.`;
   }
   if (notice.operation === "deleteBackups") {
     return `The computer went to sleep while the backups of ${name} were being deleted, so it was stopped. ${notice.deletedCount ?? 0} were deleted; the rest are still there. You can delete them in its Database settings.`;

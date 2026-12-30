@@ -407,7 +407,8 @@ fn close_after(
     // a copy: it stops before the close goes on, and its operation ends
     // before the close's own backup needs the slot (031 FR-029). So does an
     // export to a new database (037 FR-013), an import's check (032 FR-016), a
-    // passphrase change (003 FR-037) and a linked copy being made (041).
+    // passphrase change or a restore (003 FR-037) and a linked copy being made
+    // (041).
     let stopped =
         session.stop_restore_source_open().or_else(|| session.operations().stop_with_session());
     if let Some(stopped) = &stopped {
@@ -445,6 +446,7 @@ fn close_after(
                         OperationKind::CheckImport
                             | OperationKind::PassphraseChange
                             | OperationKind::MakeLinkedCopy
+                            | OperationKind::Restore
                     ) && !op.is_replacing()
                 }) && !reported
                 {
@@ -881,7 +883,9 @@ fn stopped_notice(path: &Path, stopped: &StoppedOperation, by_lock: bool) -> Cho
         unmounted_count: Some(stopped.unmounted()).filter(|n| *n > 0),
         left_behind_count: (kind == OperationKind::MoveBackups).then(|| stopped.done()),
         folder: (kind == OperationKind::MoveBackups).then(|| stopped.folder()).flatten(),
-        by_lock: (by_lock && kind == OperationKind::PassphraseChange).then_some(true),
+        by_lock: (by_lock
+            && matches!(kind, OperationKind::PassphraseChange | OperationKind::Restore))
+        .then_some(true),
     }
 }
 

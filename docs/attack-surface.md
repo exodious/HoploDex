@@ -1104,8 +1104,11 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     with the next start's sweep for a killed run (`restore::source::sweep`), and is free space checked first?
     It is only read, so it is checked without `cipher_integrity_check` (`db::check_read_copy`, #455):
     can damage in a page nothing reads matter?
-    A copy just written from the open database (a passphrase change's, a new linked copy) is checked without it
-    too (`db::check_new_copy`), with `secure_delete` on.
+    A copy just written from the open database (a passphrase change's, a new linked copy) and a restore's copy of
+    a backup are checked without it too (`db::check_new_copy`), with `secure_delete` on, and an incoming changes
+    file's database, whose signed length and hash are checked first, without it (`db::check_read_copy`).
+    Does a lock, a sleep or a quit stop a restore only before its file is replaced, and *Move here* only before
+    the copy's keys change (`restore_lock_test.rs`, `remaining_waits_lock_test.rs`)?
     Can that sweep, run by a second copy of the app (single-instance),
     delete a copy another running instance still has open?
     At most five sources are open at once,
@@ -1113,7 +1116,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     its copy securely deleted off that thread, which a shutdown and a quit wait for (`Session::wait_restore_drops`);
     a process exit also waits, up to 30 seconds, for every such thread still running (`session::wait_for_tracked`;
     `session::spawn_tracked` covers the closed restore sources' secure deletes, the sources and comparison a screen lock or
-    sleep takes out, the copy of a comparison or an older-layout open that a lock or sleep stopped, the half-made file of a passphrase change (moved to `.<file>.stopped` first) or a new linked copy that a lock or sleep stopped (a linked copy's is deleted on the thread making it when the app is exiting), and the first exchange cycle after a linked collection opens), since an exit under one that is using the
+    sleep takes out, the copy of a comparison or an older-layout open that a lock or sleep stopped, the half-made file of a passphrase change or a restore (moved to `.<file>.stopped` first) or a new linked copy that a lock or sleep stopped (a linked copy's is deleted on the thread making it when the app is exiting), and the first exchange cycle after a linked collection opens), since an exit under one that is using the
     database library crashes. Can a hung exchange folder or a slow secure delete keep an exit past 30 seconds, and does a
     `link-folder` thread (`apart`, not tracked) still running at exit touch the database library?
   - Importing from another database (032):

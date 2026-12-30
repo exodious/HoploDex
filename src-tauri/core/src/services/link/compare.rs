@@ -257,6 +257,7 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
     // Records, policies and locations first: attachments depend on them.
     for ((kind, uid), word) in words.iter().filter(|((kind, _), _)| !is_attachment(kind)) {
         super::testing::check(super::testing::Step::IncomingRecord)?;
+        super::folder::go_on()?;
         let here = values::id_of(conn, kind, uid)?.is_some();
         match word.presence {
             Some((false, i)) => {
@@ -326,6 +327,7 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
     }
 
     for ((kind, uid), word) in words.iter().filter(|((kind, _), _)| is_attachment(kind)) {
+        super::folder::go_on()?;
         let Some((added, i)) = word.presence else { continue };
         let here = values::id_of(conn, kind, uid)?.is_some();
         if !added {

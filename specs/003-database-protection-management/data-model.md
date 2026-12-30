@@ -303,6 +303,7 @@ The backend never holds a passphrase between commands (FR-007, research §1).
   reopen (research §4), and the user stays in the collection. A sleep during
   either one abandons it and becomes Closing(immediate) (FR-037).
   _Amended 2026-12-26: any lock or a quit also abandons a passphrase change, until the old file is being replaced ([commands and the session](../../docs/architecture/commands-and-session.md#a-lock-during-a-passphrase-change-or-a-new-linked-copy))._
+  _Amended 2026-12-30: and a restore, until the file is being replaced ([commands and the session](../../docs/architecture/commands-and-session.md#a-lock-during-a-restore-a-move-here-an-exchange-or-a-comparison))._
 - `NoDatabase` holds nothing from any collection: no connection, no draft
   and no cached rows. The frontend unmounts the whole collection tree on
   `session:closed` (contracts/ui-databases.md).

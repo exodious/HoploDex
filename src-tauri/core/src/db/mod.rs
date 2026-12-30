@@ -513,8 +513,17 @@ pub(crate) fn key_copy(path: &Path, passphrase: &Passphrase) -> rusqlite::Result
 /// connection so the caller can stamp the copy. Nothing else knows about
 /// the copy, so it is not locked exclusively.
 pub fn check_copy(path: &Path, passphrase: &Passphrase) -> Result<Connection, OpenError> {
+    check_copy_unless(path, passphrase, &|| false)
+}
+
+/// [`check_copy`], which `stop` interrupts where SQLite can (003 FR-037).
+pub(crate) fn check_copy_unless(
+    path: &Path,
+    passphrase: &Passphrase,
+    stop: &dyn Fn() -> bool,
+) -> Result<Connection, OpenError> {
     let conn = key_copy(path, passphrase).map_err(OpenError::classify)?;
-    check(conn, path, true, &|| false)
+    check(conn, path, true, stop)
 }
 
 /// [`check_copy`] for a copy that is only read (another copy compared, an older
