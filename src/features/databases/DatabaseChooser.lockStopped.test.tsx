@@ -51,4 +51,10 @@ describe("DatabaseChooser after a lock stopped work on a new copy", () => {
       { operation: "restore", byLock: true },
       "The restore was stopped. Nothing was restored, and “Main collection” is unchanged.",
     ));
+
+  it("a sleep stopped a restore", () =>
+    says(
+      { operation: "restore" },
+      "The computer went to sleep while a restore was running, so it was stopped. “Main collection” is as it was before it started.",
+    ));
 });

@@ -560,6 +560,9 @@ BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;"
         /// After a restore's last cancel check, before the open database's
         /// file is replaced.
         BeforeReplace,
+        /// Once a restore over a database that doesn't open has replaced its
+        /// file.
+        DamagedReplaced,
         /// In `db`'s check of a copy, just before SQLite's `integrity_check`.
         CheckingCopy,
         /// In `db`'s check of a copy, once `integrity_check` has run to its end.

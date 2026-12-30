@@ -202,6 +202,8 @@ pub mod testing {
         ComparisonUpgraded,
         /// A record of another copy is about to be compared for a listing.
         ListingRecord,
+        /// A record an incoming file names is about to be compared.
+        IncomingRecord,
     }
 
     type Hook = (Step, Box<dyn Fn()>);

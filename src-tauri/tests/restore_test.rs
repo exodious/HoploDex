@@ -1588,14 +1588,28 @@ fn a_damaged_restore_keeps_the_files_permissions() {
     assert_eq!(support::mode(&world.path()), 0o600);
 }
 
-// 003 FR-029 (#455): a copy that is to replace the database is checked in every
-// page, those holding nothing included.
+// 003 FR-029, FR-037: the restored copy is checked as a passphrase change's new
+// copy is, which a lock can stop, so damage in a page nothing reads is no longer
+// looked for (the maintainer's decision 2 of 2026-12-30).
 #[test]
-fn a_backup_damaged_in_an_unused_page_is_not_restored() {
+fn a_backup_damaged_in_an_unused_page_is_restored() {
     let world = World::new();
     let listed = world.with_two_backups();
     let backup = &listed[1].path;
     crate::restore_lock_test::damage_a_page(Path::new(backup), &passphrase(), true);
+
+    world.restore(backup, support::TEST_PASSPHRASE).expect("it was refused");
+
+    assert!(world.leftovers().is_empty());
+}
+
+// 003 FR-029: damage in a page HoploDex reads is still refused.
+#[test]
+fn a_backup_damaged_in_a_page_hoplodex_reads_is_not_restored() {
+    let world = World::new();
+    let listed = world.with_two_backups();
+    let backup = &listed[1].path;
+    crate::restore_lock_test::damage_a_page(Path::new(backup), &passphrase(), false);
 
     let err = world.restore(backup, support::TEST_PASSPHRASE).expect_err("it was restored");
 

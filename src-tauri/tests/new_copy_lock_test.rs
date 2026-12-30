@@ -149,11 +149,7 @@ pub(crate) fn inside_commit(conn: &Connection, trip: Trip) {
 /// The hooks for a new copy in `dir`: the lock lands inside the database check
 /// (held there until it has been asked to stop), and `checked` counts the
 /// checks that ran to their end.
-pub(crate) fn lock_in_the_check(
-    dir: &Path,
-    trip: &Trip,
-    checked: &Arc<AtomicUsize>,
-) -> testing::Scope {
+fn lock_in_the_check(dir: &Path, trip: &Trip, checked: &Arc<AtomicUsize>) -> testing::Scope {
     let (trip, checked) = (trip.clone(), Arc::clone(checked));
     testing::scope(dir)
         .at_point(Point::CheckingCopy, move |conn| {

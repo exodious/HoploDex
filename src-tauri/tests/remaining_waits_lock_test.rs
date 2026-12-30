@@ -8,12 +8,10 @@
 use crate::linked_copies_deferred_test::{Desk, pair};
 use crate::linked_copies_support::Folder;
 use crate::new_copy_lock_test::{
-    EVERY_LOCK, HANG, Trip, inside_commit, lock_in_the_check, lock_now, lock_on_screen_lock, quit,
-    reported_stopped, screen_lock, wait_for,
+    EVERY_LOCK, HANG, Trip, inside_commit, lock_now, lock_on_screen_lock, quit, reported_stopped,
+    screen_lock, wait_for,
 };
-use crate::restore_lock_test::{
-    FILL, Lock, SLOW_CHECK_FILL, assert_no_open_file, held_deletes, sleep,
-};
+use crate::restore_lock_test::{FILL, Lock, assert_no_open_file, held_deletes, sleep};
 use crate::support::{self, ManualClock, TestEvents, passphrase, test_session_at};
 
 use std::collections::BTreeMap;
@@ -197,15 +195,15 @@ impl Restoring {
 #[test]
 fn a_lock_stops_a_restore_in_its_check() {
     for (name, lock) in LOCKS.into_iter().chain([("quit", quit as Lock)]) {
-        let world = Restoring::new(SLOW_CHECK_FILL);
+        let world = Restoring::new("");
         let trip = world.trip(lock);
-        let checked = Arc::new(AtomicUsize::new(0));
-        let hooks = lock_in_the_check(world.dir.path(), &trip, &checked);
+        let landing = trip.clone();
+        let (hooks, held) = hold_the_check(world.dir.path(), move || landing.land());
         let restored = world.restore(false);
         trip.finish();
         drop(hooks);
 
-        assert_eq!(checked.load(Ordering::SeqCst), 0, "{name}: the check ran to its end");
+        assert!(!held.finished.load(Ordering::SeqCst), "{name}: the check ran to its end");
         assert_eq!(restored.expect_err("the restore went through").code, "OPERATION_STOPPED");
         assert!(!world.session.is_open(), "{name} didn't lock");
         if name == "quit" {
@@ -242,11 +240,12 @@ fn a_lock_stops_a_restore_while_it_copies_or_backs_up() {
 // 003 FR-037: the half-made copy is overwritten after the lock, not before it.
 #[test]
 fn a_stopped_restores_copy_is_overwritten_after_the_lock() {
-    let world = Restoring::new(SLOW_CHECK_FILL);
+    let world = Restoring::new("");
     let trip = world.trip(sleep);
-    let checked = Arc::new(AtomicUsize::new(0));
+    let landing = trip.clone();
     let (release, held, hold) = held_deletes();
-    let _hooks = lock_in_the_check(world.dir.path(), &trip, &checked).before_scratch_delete(hold);
+    let (hooks, _) = hold_the_check(world.dir.path(), move || landing.land());
+    let _hooks = hooks.before_scratch_delete(hold);
 
     std::thread::scope(|scope| {
         // Owned here, so a failed assertion releases the delete.
@@ -337,6 +336,33 @@ fn sleep_and_screen_lock_stop_a_restore_over_a_damaged_database() {
     }
 }
 
+// 003 FR-037, US3-6: once that file has been replaced, the restore finishes and
+// isn't said to have been stopped.
+#[test]
+fn a_lock_after_a_damaged_databases_file_is_replaced_lets_the_restore_finish() {
+    for (name, lock) in &EVERY_LOCK[..2] {
+        let world = Restoring::new("");
+        let id = world.session.current_id();
+        lifecycle::close_normal(&world.session, id, &world.machine, CloseReason::Closed).unwrap();
+        let trip = world.trip(*lock);
+        let landing = trip.clone();
+        let hooks = testing::scope(world.dir.path())
+            .at_point(Point::DamagedReplaced, move |_| landing.land());
+        let restored = world.restore(true);
+        trip.finish();
+        drop(hooks);
+
+        if let Err(err) = restored {
+            assert_ne!(err.code, "OPERATION_STOPPED", "{name}");
+        }
+        assert!(!world.session.is_open(), "{name}: left open");
+        assert_eq!(reported_stopped(&world.events), [], "{name}: reported as stopped");
+        assert!(world.session.wait_restore_drops(HANG), "a delete never ended");
+        world.reopen();
+        assert_eq!(count_firearms(&world.session), 1, "{name}: not restored");
+    }
+}
+
 // -- Moving a linked copy here ------------------------------------------------
 
 /// Desk A with nothing open, and a linked copy of its collection to move here.
@@ -394,19 +420,39 @@ impl Moving {
 #[test]
 fn a_stopped_move_here_leaves_the_copy_as_it_was() {
     for (name, lock) in [("screen lock", screen_lock as Lock), ("sleep", sleep as Lock)] {
-        let moving = Moving::new(SLOW_CHECK_FILL);
+        let moving = Moving::new("");
         let before = fs::read(moving.path()).unwrap();
         let trip = moving.trip(lock);
-        let checked = Arc::new(AtomicUsize::new(0));
-        let hooks = lock_in_the_check(moving.out.path(), &trip, &checked);
+        let landing = trip.clone();
+        let (hooks, held) = hold_the_check(moving.out.path(), move || landing.land());
         let moved = moving.move_here();
         trip.finish();
         drop(hooks);
 
-        assert_eq!(checked.load(Ordering::SeqCst), 0, "{name}: the check ran to its end");
+        assert!(!held.finished.load(Ordering::SeqCst), "{name}: the check ran to its end");
         let err = moved.expect_err("the copy was moved");
         assert_eq!(err.code, "OPERATION_STOPPED", "{name}");
         assert_eq!(err.message, "The move was stopped. Nothing was changed.", "{name}");
+        assert!(fs::read(moving.path()).unwrap() == before, "{name}: the copy changed");
+    }
+}
+
+// 042 FR-014: a stop that comes as the check ends is still seen before the keys
+// change.
+#[test]
+fn a_lock_as_the_moves_check_ends_leaves_the_copy_as_it_was() {
+    for (name, lock) in [("screen lock", screen_lock as Lock), ("sleep", sleep as Lock)] {
+        let moving = Moving::new("");
+        let before = fs::read(moving.path()).unwrap();
+        let trip = moving.trip(lock);
+        let landing = trip.clone();
+        let hooks =
+            testing::scope(moving.out.path()).at_point(Point::CopyChecked, move |_| landing.land());
+        let moved = moving.move_here();
+        trip.finish();
+        drop(hooks);
+
+        assert_eq!(moved.expect_err("the copy was moved").code, "OPERATION_STOPPED", "{name}");
         assert!(fs::read(moving.path()).unwrap() == before, "{name}: the copy changed");
     }
 }
@@ -509,12 +555,15 @@ fn hold_the_check(
     (scope, held)
 }
 
+/// How many new records A sends.
+const INCOMING: usize = 100;
+
 /// Two linked copies, A's new records waiting for B.
 fn waiting() -> (Folder, Desk, Desk) {
     let folder = Folder::new();
     let (a, b) = pair(&folder);
     lock_on_screen_lock(&b.session, &b.machine);
-    for i in 0..100 {
+    for i in 0..INCOMING {
         a.add("Anvil", &format!("IN-{i}"));
     }
     a.exchange(Why::Now);
@@ -555,11 +604,43 @@ fn a_lock_stops_the_check_of_an_incoming_file() {
     linked::exchange(&b.session, &b.machine, Why::Now).unwrap();
     drop(hooks);
 
+    assert!(held.landed.load(Ordering::SeqCst), "no file was checked");
     assert!(!held.finished.load(Ordering::SeqCst), "the check ran to its end");
     let state = linked::get_link_state(&b.session, b.id()).unwrap();
     assert!(state.refused.is_empty() && state.refused_more == 0, "the file was refused");
     b.exchange(Why::Now);
     assert!(b.has_serial("IN-0"), "the changes never arrived");
+}
+
+// 041 FR-021, 003 FR-037: comparing what an incoming file holds looks for a
+// stop between records.
+#[test]
+fn a_lock_stops_comparing_an_incoming_file() {
+    for (name, lock) in LOCKS {
+        let (folder, _a, b) = waiting();
+        let trip = Trip::new(&b.session, &b.machine, lock);
+        let landing = trip.clone();
+        let compared = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&compared);
+        let hook = link::testing::run_at(link::Step::IncomingRecord, move || {
+            if count.fetch_add(1, Ordering::SeqCst) == 0 {
+                landing.land();
+            }
+        });
+        let cycle = linked::exchange(&b.session, &b.machine, Why::Now).unwrap();
+        trip.finish();
+        drop(hook);
+
+        let compared = compared.load(Ordering::SeqCst);
+        assert!(compared < INCOMING, "{name}: every record was compared");
+        assert_eq!(cycle.result, Cycle::Nothing, "{name}");
+        assert!(!b.session.is_open(), "{name} didn't lock");
+
+        lifecycle::open(&b.session, &b.machine, &b.path, &passphrase(), false).unwrap();
+        linked::set_exchange_folder(&b.session, &b.machine, b.id(), folder.path()).unwrap();
+        b.exchange(Why::Now);
+        assert!(b.has_serial("IN-0"), "{name}: the changes never arrived");
+    }
 }
 
 // -- Listing differences ------------------------------------------------------
@@ -665,9 +746,9 @@ fn a_lock_stops_listing_differences() {
         assert!(whole >= RECORDS, "{whole}");
         linked::discard_other_copy(&copies.a.session, copies.a.id()).unwrap();
 
-        // Taking: the listing before anything is saved (1st record), and the
-        // one that counts what was taken (after it, and after the apply's own).
-        for (at, saved) in [(1, false), (2 * whole + 1, true)] {
+        // Taking: the listing before anything is saved (1st record), the
+        // apply's own, and the one that counts what was taken.
+        for (at, saved) in [(1, false), (whole + 1, false), (2 * whole + 1, true)] {
             let copies = Differing::new();
             let choices: BTreeMap<String, Choice> = copies
                 .compare()

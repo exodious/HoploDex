@@ -863,6 +863,15 @@ pub mod ops {
                 return Err(err);
             }
         };
+        #[cfg(feature = "upgrade-test-steps")]
+        if let Ok(none) = Connection::open_in_memory() {
+            // No database is open here, and a test's hook takes a connection.
+            let _ = crate::db::upgrade::testing::reach(
+                crate::db::upgrade::testing::Point::DamagedReplaced,
+                path,
+                Some(&none),
+            );
+        }
         // Before the restored database is opened (003 FR-018). `expected_id` is
         // the backup's, so the database's.
         refresh_saved(machine, path, &expected_id, passphrase);
