@@ -756,6 +756,8 @@ struct Step {
     refused_more: usize,
     notice_waiting: bool,
     applied: bool,
+    /// The pages were told of the apply when it committed.
+    told: bool,
     /// The apply was left for later.
     deferred: bool,
     /// The folder couldn't be read.
@@ -777,6 +779,7 @@ impl Step {
             refused_more: 0,
             notice_waiting: false,
             applied: false,
+            told: false,
             deferred: false,
             unread: false,
         }
@@ -1090,8 +1093,15 @@ pub mod ops {
         })
     }
 
-    fn announce(session: &Session, before: StripStatus, state: &ExchangeState, applied: bool) {
-        if applied {
+    /// `told`: the pages already heard of the apply.
+    fn announce(
+        session: &Session,
+        before: StripStatus,
+        state: &ExchangeState,
+        applied: bool,
+        told: bool,
+    ) {
+        if applied && !told {
             session.events().emit("collection:changed", json!({}));
         }
         let status = status_of(state);
@@ -1145,7 +1155,7 @@ pub mod ops {
                 state.folder_names = read.then_some(names);
                 state.last_listed_at = Some(now);
             }
-            announce(session, before, state, found.applied);
+            announce(session, before, state, found.applied, found.told);
             Ok(())
         });
     }
@@ -1260,13 +1270,19 @@ pub mod ops {
                 } else {
                     read_step(&open.conn, folder, &canceled)?
                 };
-                let found = match read.comparison {
+                let mut found = match read.comparison {
                     Some(compared) => apply_step(
                         &open.conn, folder, &form_open, at, &canceled, read.step, compared,
                     )?,
                     None => read.step,
                 };
                 open.exchange.apply_waiting.set(found.deferred);
+                // Told before anything else is let in, so that no page edits
+                // from the values just replaced. The strip waits for the end.
+                if found.applied {
+                    session.events().emit("collection:changed", json!({}));
+                    found.told = true;
+                }
                 Ok(found)
             })
         })?;
@@ -1428,7 +1444,7 @@ pub mod ops {
         session.inspect_mut(id, |open| {
             let before = status_of(&open.exchange);
             open.exchange.summary = None;
-            announce(session, before, &open.exchange, false);
+            announce(session, before, &open.exchange, false, false);
             Ok(())
         })
     }

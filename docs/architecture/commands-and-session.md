@@ -377,7 +377,9 @@ database is served first (`Session::let_waiters_in`, counted in `Session`'s one 
 releasing the mutex alone would let the same thread take it back). A stop is asked at the start of
 every step. Where something was saved between reading and applying (the connection's
 `total_changes`), the apply step compares again and applies in that one hold. Saving a hash is no
-save of the collection (`trial_open`). The writes the person asks for fill the hashes the same way
+save of the collection (`trial_open`). A cycle that applies emits `collection:changed` before the
+applying step lets the database go, so no page edits from the replaced values; `link:status`
+follows at the end. The writes the person asks for fill the hashes the same way
 before their own single hold.
 A cycle runs as the operation `Exchange` (making a copy as `MakeLinkedCopy`), which a lock, close or sleep stops
 (`set_stops_with_session`), and the idle lock ignores; so do the writes the person asks

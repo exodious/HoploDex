@@ -4,7 +4,7 @@
 //! a real exchange folder; each "installation" has its own session and config.
 
 use crate::import_db_sources_test::seed;
-use crate::linked_copies_apply_lock_test::on_statement;
+use crate::linked_copies_apply_lock_test::{keyed, on_statement};
 use crate::linked_copies_support::Folder;
 use crate::passphrase_dialog_test::{Scripted, ScriptedDialog};
 use crate::support::{
@@ -32,7 +32,7 @@ use hoplodex_lib::models::firearm::FirearmInput;
 use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::models::storage_location::StorageLocationInput;
 use hoplodex_lib::services::disk_space;
-use hoplodex_lib::services::link::{Answer, Choice};
+use hoplodex_lib::services::link::{self, Answer, Choice};
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::sandbox::{ByDocument, Reach};
 use hoplodex_lib::session::grants::PickKind;
@@ -1263,4 +1263,180 @@ fn photos_that_arrive_are_hashed_with_pages_let_in() {
     request.lock().unwrap().take().expect("nothing was hashed").join().unwrap();
 
     assert_eq!(*answer.lock().unwrap(), Some(1), "answered only after both were hashed");
+}
+
+/// A has one photo, and both copies hold it.
+fn pair_with_a_photo(folder: &Folder) -> (Desk, Desk) {
+    pair_with(folder, |a| {
+        let id = a.add("Anvil", "PH-1");
+        a.session
+            .write(a.id(), |conn| {
+                seed::photo(conn, RecordRef::Firearm(id), "front.png");
+                Ok(())
+            })
+            .unwrap();
+    })
+}
+
+fn saved_hashes(desk: &Desk) -> i64 {
+    let count = "SELECT count(*) FROM content_digest";
+    desk.session
+        .read(desk.id(), |conn| Ok(conn.query_row(count, [], |r| r.get(0)).expect("the count")))
+        .unwrap()
+}
+
+// 042 SC-007: a new copy takes no hash from its maker.
+#[test]
+fn a_new_copy_hashes_its_own_bytes_at_its_first_exchange() {
+    let folder = Folder::new();
+    let (a, _b) = pair_with_a_photo(&folder);
+    assert_eq!(saved_hashes(&a), 1, "the maker hashed its photo");
+    let c = Desk::empty();
+    let copy =
+        MakeLinkedCopy { this_name: None, name: "Desk C".into(), destination: c.path.clone() };
+    linked::make_linked_copy(&a.session, &a.machine, a.id(), &passphrase(), copy).unwrap();
+    // Read before it is opened, which exchanges.
+    let count = "SELECT count(*) FROM content_digest";
+    let made: i64 = keyed(&c.path).query_row(count, [], |r| r.get(0)).unwrap();
+    assert_eq!(made, 0, "the new copy started with its maker's hashes");
+
+    lifecycle::open(&c.session, &c.machine, &c.path, &passphrase(), false).unwrap();
+    linked::set_exchange_folder(&c.session, &c.machine, c.id(), folder.path()).unwrap();
+    converge(&[&a, &c]);
+    assert_eq!(saved_hashes(&c), 1);
+    let state = linked::get_link_state(&c.session, c.id()).unwrap();
+    assert!(!state.problems.iter().any(|p| p.kind == "mismatch"), "{:?}", state.problems);
+}
+
+/// A sends a note change and a new photo, which wait for B.
+fn a_change_and_a_photo_waiting(a: &Desk) {
+    let id = a.id_of("PH-1");
+    a.set_notes(id, "from A");
+    a.session
+        .write(a.id(), |conn| {
+            seed::photo(conn, RecordRef::Firearm(id), "back.png");
+            Ok(())
+        })
+        .unwrap();
+    a.exchange(Why::Now);
+}
+
+fn told(desk: &Desk) -> usize {
+    desk.events.payloads("collection:changed").len()
+}
+
+// 042 FR-003: the pages hear of an apply as soon as it commits, before the
+// arrived photo is hashed, before this copy sends and before a page is let in.
+#[test]
+fn pages_are_told_of_an_apply_before_anything_else_happens() {
+    let folder = Folder::new();
+    let (a, b) = pair_with_a_photo(&folder);
+    a_change_and_a_photo_waiting(&a);
+    let before = told(&b);
+    let files = link::finished_names(folder.path()).unwrap().len();
+
+    // What happened, in order: the pages told (with the files then in the
+    // folder) and each content hash saved.
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let (log, path) = (order.clone(), folder.path().to_owned());
+    b.events.on_event(move |event, _| {
+        if event == "collection:changed" {
+            let files = link::finished_names(&path).unwrap().len();
+            log.lock().unwrap().push(format!("told, {files} files"));
+        }
+    });
+    // A page asked for while applying, and what had been told when it was let in.
+    let heard = Arc::new(Mutex::new(None));
+    let asked: Arc<Mutex<Option<thread::JoinHandle<()>>>> = Arc::default();
+    let (session, events, slot, out) =
+        (b.session.clone(), b.events.clone(), asked.clone(), heard.clone());
+    let hashed = order.clone();
+    b.session
+        .write(b.id(), |conn| {
+            on_statement(conn, ffi::SQLITE_TRACE_STMT, move |sql| {
+                if sql.trim_start().starts_with("INSERT") && sql.contains("content_digest") {
+                    hashed.lock().unwrap().push("hashed".to_owned());
+                }
+                let applying = sql.starts_with("UPDATE") && sql.contains("firearms");
+                if !applying || slot.lock().unwrap().is_some() {
+                    return;
+                }
+                let (waiting, waited) = mpsc::channel();
+                events.on_waiting(move || {
+                    let _ = waiting.send(());
+                });
+                let (session, events, out) = (session.clone(), events.clone(), out.clone());
+                *slot.lock().unwrap() = Some(thread::spawn(move || {
+                    session
+                        .read(session.current_id(), |_| {
+                            *out.lock().unwrap() =
+                                Some(events.payloads("collection:changed").len());
+                            Ok(())
+                        })
+                        .unwrap();
+                }));
+                waited.recv_timeout(Duration::from_secs(30)).expect("the request never waited");
+            });
+            Ok(())
+        })
+        .unwrap();
+
+    assert_eq!(b.exchange(Why::Now), Cycle::Applied);
+    let request = asked.lock().unwrap().take().expect("nothing was applied");
+    request.join().unwrap();
+
+    let told_first = [format!("told, {files} files"), "hashed".to_owned()];
+    assert_eq!(*order.lock().unwrap(), told_first, "told once, before hashing and sending");
+    assert_eq!(*heard.lock().unwrap(), Some(before + 1), "a page was let in before being told");
+    assert_eq!(saved_hashes(&b), 2);
+    assert!(link::finished_names(folder.path()).unwrap().len() > files);
+}
+
+// 042 FR-025: a lock right after the apply leaves the pages told, once.
+#[test]
+fn pages_are_told_once_of_an_apply_a_lock_follows() {
+    let folder = Folder::new();
+    let (a, b) = pair_with_a_photo(&folder);
+    a_change_and_a_photo_waiting(&a);
+    let before = told(&b);
+
+    // Locked at the arrived photo's hash, which comes after the apply commits.
+    let locking: Arc<Mutex<Option<thread::JoinHandle<()>>>> = Arc::default();
+    let (session, machine, slot) = (b.session.clone(), b.machine.clone(), locking.clone());
+    // Once only: the closing send hashes too.
+    let fired = AtomicBool::new(false);
+    b.session
+        .write(b.id(), |conn| {
+            on_statement(conn, ffi::SQLITE_TRACE_STMT, move |sql| {
+                let hashing =
+                    sql.trim_start().starts_with("INSERT") && sql.contains("content_digest");
+                if !hashing || fired.swap(true, Ordering::SeqCst) {
+                    return;
+                }
+                let (locker, machine) = (session.clone(), machine.clone());
+                *slot.lock().unwrap() = Some(thread::spawn(move || {
+                    lifecycle::lock(
+                        &locker,
+                        locker.current_id(),
+                        &machine,
+                        CloseReason::Idle,
+                        None,
+                    )
+                    .expect("the lock");
+                }));
+                let started = Instant::now();
+                while !session.operations().is_canceled() {
+                    assert!(started.elapsed() < Duration::from_secs(30), "the lock never asked");
+                    thread::sleep(Duration::from_millis(1));
+                }
+            });
+            Ok(())
+        })
+        .unwrap();
+
+    let _ = linked::exchange(&b.session, &b.machine, Why::Now);
+    let lock = locking.lock().unwrap().take().expect("nothing was hashed");
+    lock.join().unwrap();
+
+    assert_eq!(told(&b), before + 1);
 }
