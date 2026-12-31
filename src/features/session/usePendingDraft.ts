@@ -5,7 +5,7 @@ import { useSessionScope } from "./sessionScope";
 import * as sessionService from "./sessionService";
 
 /**
- * The firearm or policy form with unsaved input, for the session layer
+ * A form with unsaved input, for the session layer
  * (003 plan.md): closing, switching or quitting asks save, discard or
  * cancel about it first (003 FR-010, contracts/ui-databases.md §6), and a lock
  * keeps its input as pending changes instead (003 FR-039). While it has unsaved
