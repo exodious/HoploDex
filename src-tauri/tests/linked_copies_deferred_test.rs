@@ -1467,3 +1467,91 @@ fn the_last_copy_unlinks_when_a_hash_cannot_be_saved() {
 
     assert!(!linked::get_link_state(&a.session, a.id()).unwrap().linked);
 }
+
+/// Desk A comparing with the closed Desk B, whose note on `CO-1` also waits in
+/// the changes folder. `CO-2` is the same in both. With the choice of every
+/// listed row, all taking Desk B's side.
+fn comparing_with_a_change_waiting(folder: &Folder) -> (Desk, Desk, BTreeMap<String, Choice>) {
+    let (a, b) = pair_with(folder, |a| {
+        a.add("Anvil", "CO-1");
+        a.add("Anvil", "CO-2");
+    });
+    b.set_notes(b.id_of("CO-1"), "from B");
+    b.exchange(Why::Now);
+    lifecycle::close_normal(&b.session, b.id(), &b.machine, CloseReason::Quit).unwrap();
+    let rows = linked::compare_other_copy(&a.session, a.id(), &b.path, &passphrase()).unwrap();
+    let choices = rows.into_iter().map(|row| (row.key, Choice::Theirs)).collect();
+    (a, b, choices)
+}
+
+/// Exchanges on `a` with *Apply* pressed while the cycle reads: what the cycle did, and what the apply answered.
+fn apply_while_a_cycle_reads(
+    a: &Desk,
+    choices: BTreeMap<String, Choice>,
+) -> (Cycle, Result<usize, hoplodex_lib::commands::CommandError>) {
+    let applying = Arc::new(Mutex::new(None));
+    let (session, machine, events, slot) =
+        (a.session.clone(), a.machine.clone(), a.events.clone(), applying.clone());
+    // The reading is what runs after the look for missing hashes.
+    let mut hashes_looked_for = false;
+    a.session
+        .write(a.id(), |conn| {
+            on_statement(conn, ffi::SQLITE_TRACE_STMT, move |sql| {
+                if !hashes_looked_for {
+                    hashes_looked_for = sql.contains("content_digest");
+                    return;
+                }
+                if slot.lock().unwrap().is_some() {
+                    return;
+                }
+                let (waiting, waited) = mpsc::channel();
+                events.on_waiting(move || {
+                    let _ = waiting.send(());
+                });
+                let (session, machine, choices) =
+                    (session.clone(), machine.clone(), choices.clone());
+                *slot.lock().unwrap() = Some(thread::spawn(move || {
+                    linked::apply_other_copy(&session, &machine, session.current_id(), choices)
+                        .map(|done| done.applied)
+                }));
+                waited.recv_timeout(Duration::from_secs(30)).expect("the apply never waited");
+            });
+            Ok(())
+        })
+        .unwrap();
+
+    let cycle = a.exchange(Why::Now);
+    let apply = applying.lock().unwrap().take().expect("nothing was read");
+    (cycle, apply.join().unwrap())
+}
+
+// 042 FR-007: incoming changes wait while the comparison is on screen, also
+// while its choices are being applied.
+#[test]
+fn a_cycle_waits_while_a_comparison_is_being_applied() {
+    let folder = Folder::new();
+    let (a, _b, choices) = comparing_with_a_change_waiting(&folder);
+
+    let (cycle, applied) = apply_while_a_cycle_reads(&a, choices);
+
+    assert_eq!(cycle, Cycle::Deferred);
+    assert_eq!(applied.expect("the rows had not changed"), 1);
+    assert_eq!(a.notes(a.id_of("CO-1")).as_deref(), Some("from B"));
+}
+
+#[test]
+fn a_refused_apply_keeps_changes_waiting_until_the_comparison_closes() {
+    let folder = Folder::new();
+    let (a, _b, choices) = comparing_with_a_change_waiting(&folder);
+    // A new difference, so the apply is refused and the comparison stays.
+    a.set_notes(a.id_of("CO-2"), "from A");
+
+    let (cycle, applied) = apply_while_a_cycle_reads(&a, choices);
+
+    assert_eq!(cycle, Cycle::Deferred);
+    assert!(applied.is_err(), "{applied:?}");
+    assert_eq!(a.exchange(Why::Now), Cycle::Deferred);
+    assert_eq!(a.notes(a.id_of("CO-1")), None);
+    linked::discard_other_copy(&a.session, a.id()).unwrap();
+    assert_eq!(a.notes(a.id_of("CO-1")).as_deref(), Some("from B"));
+}

@@ -1275,7 +1275,7 @@ pub mod ops {
         let mut found = session.write_open(id, |open| {
             still()?;
             // A comparison's rows are on the screen, as a form is (042 FR-007).
-            let comparing = open.exchange.compare.is_some();
+            let comparing = open.exchange.compare.is_some() || open.exchange.compare_applying;
             let form_open = || comparing || session.record_form_open(id);
             link::watching(watch.clone(), || {
                 // Something saved since the reading: compared again, and this
@@ -1994,6 +1994,7 @@ pub mod ops {
                 return Err(choice_needed());
             }
             // Out of the session while it is applied, and put back after.
+            open.exchange.compare_applying = true;
             Ok(open.exchange.compare.take().expect("checked above"))
         })?;
         let conn =
@@ -2028,6 +2029,10 @@ pub mod ops {
             Ok(applied) => {
                 // Taken: the scratch copy has nothing more to say.
                 drop(held);
+                let _ = session.inspect_mut(id, |open| {
+                    open.exchange.compare_applying = false;
+                    Ok(())
+                });
                 session.events().emit("collection:changed", json!({}));
                 // The apply stands whatever the cycle after it finds.
                 let _ = catch_up(session, id);
@@ -2039,12 +2044,14 @@ pub mod ops {
                 if session.lock_generation() == locks {
                     let _ = session.inspect_mut(id, |open| {
                         open.exchange.compare = Some(held);
+                        open.exchange.compare_applying = false;
                         Ok(())
                     });
                 } else {
                     drop(held);
                     let _ = session.inspect_mut(id, |open| {
                         open.exchange.folder_names = None;
+                        open.exchange.compare_applying = false;
                         Ok(())
                     });
                     session.events().emit("compare:ended", json!({ "reason": "locked" }));

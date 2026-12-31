@@ -53,6 +53,9 @@ pub struct ExchangeState {
     pub seen: std::sync::Arc<std::sync::Mutex<crate::services::link::Seen>>,
     /// The comparison with another copy's file, while its dialog is open.
     pub compare: Option<crate::commands::linked_copies::CompareHeld>,
+    /// The comparison is out of `compare` while its choices are applied, and
+    /// its dialog still open (042 FR-007).
+    pub compare_applying: bool,
 }
 
 impl ExchangeState {
