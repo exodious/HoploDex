@@ -27,6 +27,8 @@ export type OperationKind =
   | "upgrade"
   /** Making a linked copy (041). */
   | "makeLinkedCopy"
+  /** Moving a linked copy to this computer (042). */
+  | "moveLinkedCopy"
   /** Checking what an import would do (032 contracts/tauri-commands.md). */
   | "checkImport"
   /** The copy and check a close or lock makes after a delete (#417). */
@@ -93,7 +95,7 @@ export type ChooserNotice =
       /** For `moveBackups`: how many are still in `folder`. */
       leftBehindCount?: number;
       folder?: string;
-      /** A passphrase change stopped by a lock other than sleep. */
+      /** A passphrase change or a restore stopped by a lock other than sleep. */
       byLock?: boolean;
     }
   /** A move of backups cut short by a crash (003 research.md §22). */

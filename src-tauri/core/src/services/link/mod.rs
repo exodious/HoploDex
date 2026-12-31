@@ -29,6 +29,7 @@ use serde::Serialize;
 
 use crate::commands::CommandError;
 use crate::db::{self, OpenError};
+use crate::models::database::OperationKind;
 use crate::services::machine_settings::MachineIdentity;
 use crate::services::passphrase::Passphrase;
 pub use testing::Step;
@@ -200,6 +201,10 @@ pub mod testing {
         ComparisonCopied,
         ComparisonChecked,
         ComparisonUpgraded,
+        /// A record of another copy is about to be compared for a listing.
+        ListingRecord,
+        /// A record an incoming file names is about to be compared.
+        IncomingRecord,
     }
 
     type Hook = (Step, Box<dyn Fn()>);
@@ -488,7 +493,25 @@ pub(crate) fn opened(conn: &Connection, machine: &MachineIdentity) -> Result<()>
 
 /// Takes a linked copy to this installation, with its unsent changes (041 FR-007).
 pub fn move_here(path: &Path, passphrase: &Passphrase, machine: &MachineIdentity) -> Result<()> {
-    let conn = open_to_move(path, passphrase).map_err(CommandError::from)?;
+    move_here_unless(path, passphrase, machine, &|| false)
+}
+
+/// [`move_here`], which `stop` ends before the copy's keys change.
+pub(crate) fn move_here_unless(
+    path: &Path,
+    passphrase: &Passphrase,
+    machine: &MachineIdentity,
+    stop: &dyn Fn() -> bool,
+) -> Result<()> {
+    let opened = open_to_move(path, passphrase, stop);
+    // The last point a stop is heeded: from here the move finishes.
+    if stop() {
+        return Err(CommandError {
+            message: "The move was stopped. Nothing was changed.".to_owned(),
+            ..CommandError::operation_stopped(OperationKind::MoveLinkedCopy, None, None)
+        });
+    }
+    let conn = opened.map_err(CommandError::from)?;
     let me = linked(&conn)?;
     within(&conn, true, || {
         replace_keys(&conn, &me, format::MOVE)?;
@@ -504,11 +527,12 @@ pub fn move_here(path: &Path, passphrase: &Passphrase, machine: &MachineIdentity
 fn open_to_move(
     path: &Path,
     passphrase: &Passphrase,
+    stop: &dyn Fn() -> bool,
 ) -> std::result::Result<Connection, OpenError> {
     if !path.is_file() {
         return Err(OpenError::NotFound { path: path.to_owned() });
     }
-    db::check_copy(path, passphrase)
+    db::check_copy_unless(path, passphrase, stop)
 }
 
 // -- Linking ------------------------------------------------------------------
@@ -861,6 +885,7 @@ pub fn compare(conn: &Connection, folder: &Path) -> Result<Comparison> {
         // that a later edit, photo or document of it counts as newer.
         let mut along: BTreeMap<(String, String), String> = BTreeMap::new();
         for item in items.iter().filter(|i| i.status.is_none()) {
+            folder::go_on()?;
             let Ok(source) = sources(item.source) else { continue };
             let owner = if compare::is_attachment(&item.kind) {
                 compare::owner_of(&source, &item.kind, &item.uid)?
@@ -882,15 +907,18 @@ pub fn compare(conn: &Connection, folder: &Path) -> Result<Comparison> {
                     &reading.files[item.source].found.writer,
                     false,
                 )?;
-                change.incoming = other().and_then(|o| compare::incoming(&o, item).ok().flatten());
-                if item.act == compare::Act::Add
-                    && let Some(more) = along.get(&(item.kind.clone(), item.uid.clone()))
-                {
-                    change.incoming.get_or_insert_default().push_str(more);
-                }
-                Some(change)
+                Some(folder::go_on().map(|()| {
+                    change.incoming =
+                        other().and_then(|o| compare::incoming(&o, item).ok().flatten());
+                    if item.act == compare::Act::Add
+                        && let Some(more) = along.get(&(item.kind.clone(), item.uid.clone()))
+                    {
+                        change.incoming.get_or_insert_default().push_str(more);
+                    }
+                    change
+                }))
             })
-            .collect();
+            .collect::<Result<_>>()?;
         let mut problems = compare::mismatches(conn, &me, &reading)?;
         problems.extend(reading.problems);
         let notices = state::notices(conn)?;
@@ -1393,6 +1421,8 @@ fn differences(conn: &Connection, other: &Connection) -> Result<Vec<Item>> {
     let mut items = Vec::new();
     for (table, kind) in record::RECORD_TABLES {
         for uid in uids(other, table)? {
+            testing::check(Step::ListingRecord)?;
+            folder::go_on()?;
             if !apply::exists(conn, kind, &uid)? {
                 items.push(item(kind, &uid, "added", Act::Add));
                 continue;
@@ -1413,6 +1443,7 @@ fn differences(conn: &Connection, other: &Connection) -> Result<Vec<Item>> {
     }
     for kind in ["photo", "document"] {
         for uid in uids(other, values::table(kind))? {
+            folder::go_on()?;
             if !apply::exists(conn, kind, &uid)? {
                 items.push(item(kind, &uid, "added", Act::Add));
             }
@@ -1440,14 +1471,16 @@ pub fn compare_open(conn: &Connection, other: &Connection) -> Result<Comparison>
         .iter()
         .filter_map(|item| {
             let mut change = item.change("")?;
-            change.label = display::label(conn, &item.kind, &item.uid);
-            if let Some(record) = display::owner(conn, &item.kind, &item.uid) {
-                change.record = record;
-            }
-            fill_words(&mut change, conn, Some(other), item, true);
-            Some(change)
+            Some(folder::go_on().map(|()| {
+                change.label = display::label(conn, &item.kind, &item.uid);
+                if let Some(record) = display::owner(conn, &item.kind, &item.uid) {
+                    change.record = record;
+                }
+                fill_words(&mut change, conn, Some(other), item, true);
+                change
+            }))
         })
-        .collect();
+        .collect::<Result<_>>()?;
     Ok(Comparison { changes, ..Comparison::default() })
 }
 
@@ -1469,6 +1502,16 @@ pub fn apply_open(
     other: &Rc<Connection>,
     choices: &BTreeMap<String, Choice>,
 ) -> Result<()> {
+    apply_open_keeping(conn, other, choices).map(drop)
+}
+
+/// [`apply_open`], returning the keys of the chosen differences it held back
+/// (041 FR-019).
+pub(crate) fn apply_open_keeping(
+    conn: &Connection,
+    other: &Rc<Connection>,
+    choices: &BTreeMap<String, Choice>,
+) -> Result<BTreeSet<String>> {
     let me = state::me(conn)?;
     if let Some(me) = &me {
         require_answered(conn, me)?;
@@ -1486,6 +1529,6 @@ pub fn apply_open(
                 apply::mark_own(conn, me, &item.kind, &item.uid, &item.group)?;
             }
         }
-        Ok(())
+        Ok(kept)
     })
 }

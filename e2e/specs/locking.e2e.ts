@@ -902,6 +902,10 @@ describe("029 US1 - Say Where Each Firearm and Accessory Is Kept", () => {
   }
 
   it("keeps a storage location typed on its own page, and one typed over a new firearm, through a lock (#491)", async () => {
+    // The stories before leave a database open. Waiting for the idle lock
+    // instead takes as long as the chooser is waited for.
+    await chooseMenuItem("button.hd-db-menu", "Lock now");
+    await waitForChooser();
     await createDatabase({ folder, name: "Places" });
     await answerPhotoStorage();
     await goTo("Locations");

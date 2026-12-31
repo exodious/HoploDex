@@ -405,11 +405,13 @@ pub mod ops {
     /// and not in the database it will replace (009 research.md §9). The copy
     /// is created exclusively: whatever is already at that name is not ours
     /// and stays, and the restore fails (#63). On any later failure the copy,
-    /// which is ours, is removed.
+    /// which is ours, is removed, and after a stop without making the lock
+    /// wait for that (003 FR-037).
     fn prepare_restored_copy(
         session: &Session,
         operation: &OperationGuard,
         backup: &Path,
+        target: &Path,
         new: &Path,
         passphrase: &Passphrase,
         upgrade: Option<RestoreUpgrade>,
@@ -418,6 +420,10 @@ pub mod ops {
         let prepared =
             copy_check_and_stamp(session, operation, backup, out, new, passphrase, upgrade);
         if prepared.is_err() {
+            if operation.is_canceled() {
+                delete_after_stop(session, target);
+                return Err(stopped());
+            }
             remove_copy(new);
         }
         prepared
@@ -453,10 +459,13 @@ pub mod ops {
         }
 
         progress(events, RestorePhase::Checking, 0, 0);
-        let conn = db::check_copy(new, passphrase).map_err(|err| match err {
-            OpenError::Damaged => CommandError::database_damaged(false),
-            other => other.into(),
-        })?;
+        let mut conn =
+            db::check_new_copy(new, passphrase, &|| operation.is_canceled()).map_err(|err| {
+                match err {
+                    OpenError::Damaged => CommandError::database_damaged(false),
+                    other => other.into(),
+                }
+            })?;
         let made_at: Option<String> = conn
             .query_row("SELECT backup_made_at FROM app_state", [], |row| row.get(0))
             .map_err(CommandError::from_db)?;
@@ -481,13 +490,19 @@ pub mod ops {
             if operation.is_canceled() {
                 return Err(stopped());
             }
-            rebuild::switch_in_place(&conn, new, &mut |done, total| {
-                progress(events, RestorePhase::Rewriting, done, total)
-            })
-            .map_err(|err| upgrade_failed(err.into()))?;
-            progress(events, RestorePhase::Upgrading, 0, 0);
-            db::upgrade::upgrade(&conn, &db::upgrade::build_steps(new), None, &mut |_, _| {})
-                .map_err(upgrade_failed)?;
+            // A lock interrupts both, but for what SQLite can't (003 FR-037).
+            let (upgrading, done) = db::stoppable(conn, &|| operation.is_canceled(), |conn| {
+                rebuild::switch_in_place(conn, new, &mut |done, total| {
+                    progress(events, RestorePhase::Rewriting, done, total)
+                })?;
+                progress(events, RestorePhase::Upgrading, 0, 0);
+                db::upgrade::upgrade(conn, &db::upgrade::build_steps(new), None, &mut |_, _| {})
+            });
+            conn = upgrading;
+            if operation.is_canceled() {
+                return Err(stopped());
+            }
+            done.map_err(upgrade_failed)?;
             upgraded = true;
         }
         drop(conn);
@@ -518,6 +533,9 @@ pub mod ops {
         // plaintext-lifetime/cwe-367/src-tauri/src/commands/backups.rs#ops.restore_open).
         let locks = session.lock_generation();
         let operation = session.operations().begin(OperationKind::Restore, None)?;
+        // A lock, a sleep or a quit stops it, until the file is about to be
+        // replaced (003 FR-037).
+        operation.set_stops_with_session();
         let events = session.events();
         let mut slot = hold_still_ours(session, id)?;
         let open = slot.as_mut().expect("held open");
@@ -566,6 +584,7 @@ pub mod ops {
             session,
             &operation,
             backup,
+            &target,
             &new,
             passphrase,
             upgrade.then_some(RestoreUpgrade { backup, at_backup_location }),
@@ -575,7 +594,7 @@ pub mod ops {
         // and even with automatic backups off: it makes the restore
         // undoable (003 FR-028). Without it there is no restore.
         progress(events, RestorePhase::SavingCurrent, 0, current_len);
-        let saved = backups::make_backup(
+        let (saved, overwrite) = backups::make_backup_leaving_stopped(
             machine,
             BackupJob {
                 conn: &open.conn,
@@ -597,7 +616,10 @@ pub mod ops {
         match saved {
             Ok(_) => {}
             Err(BackupFailure::Stopped) => {
-                remove_copy(&new);
+                delete_after_stop(session, &target);
+                if let Some(overwrite) = overwrite {
+                    session.spawn_tracked(overwrite);
+                }
                 return Err(stopped());
             }
             Err(failure) => {
@@ -613,8 +635,9 @@ pub mod ops {
 
         // 4. Close, replace and reopen with the backup's passphrase.
         progress(events, RestorePhase::Replacing, 0, 0);
+        // The last point a stop is heeded: from here the restore finishes.
         if operation.is_canceled() {
-            remove_copy(&new);
+            delete_after_stop(session, &target);
             return Err(stopped());
         }
         operation.set_replacing(true);
@@ -829,6 +852,13 @@ pub mod ops {
                 .ok();
         }
         let operation = session.operations().begin(OperationKind::Restore, None)?;
+        operation.set_stops_with_session();
+        // What came before there was anything to stop.
+        if operation.is_app_exiting()
+            || session.lock_due_since(locks, machine.lock_settings().on_screen_lock).is_some()
+        {
+            return Err(stopped());
+        }
         let events = session.events();
         let database_folder = path.parent().unwrap_or(Path::new("")).to_owned();
         disk_space::check_room_for_copy(restored_len, &database_folder)?;
@@ -839,16 +869,19 @@ pub mod ops {
             session,
             &operation,
             backup,
+            path,
             &new,
             passphrase,
             upgrade.then_some(RestoreUpgrade { backup, at_backup_location: true }),
         )?;
 
         progress(events, RestorePhase::Replacing, 0, 0);
+        // The last point a stop is heeded: from here the restore finishes.
         if operation.is_canceled() {
-            remove_copy(&new);
+            delete_after_stop(session, path);
             return Err(stopped());
         }
+        operation.set_replacing(true);
         let now = session.clock().now();
         let kept = database_folder.join(format!(
             "{} damaged {}.{}",
@@ -863,6 +896,15 @@ pub mod ops {
                 return Err(err);
             }
         };
+        #[cfg(feature = "upgrade-test-steps")]
+        if let Ok(none) = Connection::open_in_memory() {
+            // No database is open here, and a test's hook takes a connection.
+            let _ = crate::db::upgrade::testing::reach(
+                crate::db::upgrade::testing::Point::DamagedReplaced,
+                path,
+                Some(&none),
+            );
+        }
         // Before the restored database is opened (003 FR-018). `expected_id` is
         // the backup's, so the database's.
         refresh_saved(machine, path, &expected_id, passphrase);

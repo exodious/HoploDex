@@ -10,10 +10,29 @@ vi.mock("./databasesService");
 vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}) }));
 
 // 003 FR-037, FR-038: what "Open a database" says when a lock stopped a
-// passphrase change or the making of a linked copy. Written before the code: it
-// assumes the `byLock` flag and the `makeLinkedCopy` operation.
+// passphrase change, the making of a linked copy or a restore.
 
 const databasePath = "/home/sam/Documents/HoploDex/Main collection.hoplodex";
+
+async function says(stopped: object, text: string) {
+  vi.mocked(databasesService.getChooserState).mockResolvedValue({
+    recent: [],
+    selectedPath: null,
+    keyringAvailable: false,
+    screenLockSupported: false,
+    flatpak: false,
+    suggested: { folder: "/home/sam/Documents/HoploDex", name: "My collection" },
+    notices: [{ kind: "operationStopped", databasePath, ...stopped }],
+  } as unknown as ChooserState);
+
+  render(
+    <SessionContext.Provider value={{ status: null } as unknown as SessionState}>
+      <DatabaseChooser />
+    </SessionContext.Provider>,
+  );
+
+  expect(await screen.findByText(text)).toBeInTheDocument();
+}
 
 describe("DatabaseChooser after a lock stopped work on a new copy", () => {
   it.each([
@@ -25,23 +44,17 @@ describe("DatabaseChooser after a lock stopped work on a new copy", () => {
       { operation: "makeLinkedCopy" },
       "Making the linked copy was stopped. No copy was made, and “Main collection” is unchanged.",
     ],
-  ])("says %o", async (stopped, text) => {
-    vi.mocked(databasesService.getChooserState).mockResolvedValue({
-      recent: [],
-      selectedPath: null,
-      keyringAvailable: false,
-      screenLockSupported: false,
-      flatpak: false,
-      suggested: { folder: "/home/sam/Documents/HoploDex", name: "My collection" },
-      notices: [{ kind: "operationStopped", databasePath, ...stopped }],
-    } as unknown as ChooserState);
+  ])("says %o", says);
 
-    render(
-      <SessionContext.Provider value={{ status: null } as unknown as SessionState}>
-        <DatabaseChooser />
-      </SessionContext.Provider>,
-    );
+  it("a lock stopped a restore", () =>
+    says(
+      { operation: "restore", byLock: true },
+      "The restore was stopped. Nothing was restored, and “Main collection” is unchanged.",
+    ));
 
-    expect(await screen.findByText(text)).toBeInTheDocument();
-  });
+  it("a sleep stopped a restore", () =>
+    says(
+      { operation: "restore" },
+      "The computer went to sleep while a restore was running, so it was stopped. “Main collection” is as it was before it started.",
+    ));
 });
