@@ -853,9 +853,10 @@ pub mod ops {
         }
         let operation = session.operations().begin(OperationKind::Restore, None)?;
         operation.set_stops_with_session();
-        // A sleep or a screen lock that came while the key was derived, before
-        // there was anything to stop.
-        if session.lock_due_since(locks, machine.lock_settings().on_screen_lock).is_some() {
+        // What came before there was anything to stop.
+        if operation.is_app_exiting()
+            || session.lock_due_since(locks, machine.lock_settings().on_screen_lock).is_some()
+        {
             return Err(stopped());
         }
         let events = session.events();

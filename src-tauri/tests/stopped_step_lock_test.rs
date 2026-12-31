@@ -15,11 +15,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use hoplodex_lib::commands::backups::ops as restoring;
 use hoplodex_lib::commands::databases::ops as databases;
 use hoplodex_lib::commands::linked_copies::MakeLinkedCopy;
 use hoplodex_lib::commands::linked_copies::ops as linked;
 use hoplodex_lib::db::upgrade::testing::{self, Point};
 use hoplodex_lib::services::backups;
+use hoplodex_lib::session::lifecycle;
+use hoplodex_lib::session::scoped::Target;
 use tempfile::TempDir;
 
 // 003 FR-037: the half-made backup is overwritten after the lock, not before
@@ -121,4 +124,28 @@ fn a_sleep_before_the_moves_page_check_stops_it_there() {
     assert!(!checked.load(Ordering::SeqCst), "the page check ran");
     assert_eq!(moved.expect_err("the copy was moved").code, "OPERATION_STOPPED");
     assert!(fs::read(&path).unwrap() == before, "the copy changed");
+}
+
+// 003 FR-037: a quit stops a restore over a database that doesn't open.
+#[test]
+fn a_quit_stops_a_restore_over_a_damaged_database() {
+    let world = World::new();
+    let backup = world.backed_up();
+    databases::lock_database(&world.session, world.session.current_id(), &world.machine, None)
+        .unwrap();
+    let before = fs::read(world.path()).unwrap();
+    lifecycle::quit(&world.session, &world.machine);
+
+    let restored = restoring::restore_backup(
+        &world.session,
+        &world.machine,
+        &backup,
+        &passphrase(),
+        Target::At(&world.path_text()),
+        false,
+        world.session.reach(),
+    );
+
+    assert_eq!(restored.expect_err("the restore went through").code, "OPERATION_STOPPED");
+    assert!(fs::read(world.path()).unwrap() == before, "the file changed");
 }
