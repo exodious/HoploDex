@@ -5,6 +5,7 @@ import { FORM_VERSION as ACCESSORY_FORM } from "../accessories/AccessoryForm";
 import { FORM_VERSION as COVERAGE_FORM } from "../insurance/CoverageDialog";
 import { FORM_VERSION as POLICY_FORM } from "../insurance/InsurancePolicyForm";
 import { FORM_VERSION as DISPOSE_FORM } from "../firearms/DisposeDialog";
+import { FORM_VERSION as LOCATION_FORM } from "../locations/LocationFormDialog";
 import { FORM_VERSION as FIREARM_FORM } from "../firearms/FirearmForm";
 import { FORM_VERSION as RESTORE_FORM } from "../firearms/RestoreDialog";
 import type { PendingSummary } from "../databases/types";
@@ -25,6 +26,8 @@ const FORM_VERSIONS: Record<string, number> = {
   "accessory/coverage": COVERAGE_FORM,
   "policy/add": POLICY_FORM,
   "policy/edit": POLICY_FORM,
+  "location/add": LOCATION_FORM,
+  "location/edit": LOCATION_FORM,
 };
 
 /** Whether the kept changes can be opened again: their record still exists,

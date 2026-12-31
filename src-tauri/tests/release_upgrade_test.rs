@@ -408,6 +408,8 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
                 }
             }
         }
+        // #491: the kept changes may also be a storage location's; no row changes.
+        step if step.ends_with("_pending_changes_location") => {}
         // 040 FR-008: the settings gain both photo answers, unanswered.
         step if step.ends_with("_photo_storage") => {
             for row in expected.tables.get_mut("collection_settings").unwrap() {

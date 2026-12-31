@@ -474,3 +474,43 @@ describe("PendingChangesDialog for an accessory draft (006 FR-027)", () => {
     },
   );
 });
+
+// #491: the storage location form's kept input, at version 1.
+describe("PendingChangesDialog for a storage location draft", () => {
+  const summary = (mode: "add" | "edit", resumable = true): PendingSummary => ({
+    formVersion: 1,
+    kind: "location" as PendingSummary["kind"],
+    mode,
+    targetId: mode === "edit" ? 2 : null,
+    label: mode === "edit" ? "Home (edit)" : "New storage location",
+    savedAt: SAVED_AT,
+    resumable,
+    savedByVersion: "1.3.0",
+    appVersion: "1.3.0",
+  });
+
+  function renderPending(pending: PendingSummary) {
+    vi.mocked(sessionService.getDatabaseStatus).mockResolvedValue(status(pending));
+    render(
+      <SessionProvider>
+        <p>Collection shell</p>
+      </SessionProvider>,
+    );
+    return screen.findByRole("dialog", { name: `Unsaved changes to ${pending.label}` });
+  }
+
+  it.each(["add", "edit"] as const)("offers Resume editing for %s", async (mode) => {
+    const dialog = await renderPending(summary(mode));
+    expect(within(dialog).getByRole("button", { name: "Resume editing" })).toBeInTheDocument();
+  });
+
+  it("offers only discarding for a location that no longer exists", async () => {
+    const dialog = await renderPending(summary("edit", false));
+    expect(dialog).toHaveTextContent(
+      "Home (edit) no longer exists, so these changes can only be discarded.",
+    );
+    expect(
+      within(dialog).queryByRole("button", { name: "Resume editing" }),
+    ).not.toBeInTheDocument();
+  });
+});
