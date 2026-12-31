@@ -55,12 +55,15 @@ text_enum!(OperationKind {
     Exchange => "exchange",
     // 041: making a linked copy, an exchange whose stop is reported.
     MakeLinkedCopy => "makeLinkedCopy",
+    // 042 FR-014: moving a linked copy here, with nothing open.
+    MoveLinkedCopy => "moveLinkedCopy",
 });
 
 text_enum!(DraftKind {
     Firearm => "firearm",
     Accessory => "accessory",
     Policy => "policy",
+    Location => "location",
 });
 
 text_enum!(DraftMode {
@@ -311,8 +314,8 @@ pub enum ChooserNotice {
         left_behind_count: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         folder: Option<String>,
-        /// A passphrase change stopped by a lock other than sleep, so that no
-        /// cause is named (003 FR-037).
+        /// A passphrase change or a restore stopped by a lock other than
+        /// sleep, so that no cause is named (003 FR-037).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by_lock: Option<bool>,
     },

@@ -416,9 +416,16 @@ fn changes_that_waited_apply_after_a_screen_lock_drops_the_comparison() {
 }
 
 // 041 FR-019: a choice apply holds back, pointing at something declined, isn't
-// counted as taken.
+// counted as taken, also when the listing that counts is stopped (here, fails)
+// after the take is saved.
 #[test]
 fn a_change_held_back_is_not_counted_as_taken() {
+    for counting_fails in [false, true] {
+        held_back_is_not_counted(counting_fails);
+    }
+}
+
+fn held_back_is_not_counted(counting_fails: bool) {
     let (_folder, a, b) = comparing();
     linked::discard_other_copy(&a.session, a.id()).unwrap();
     let id = a
@@ -447,7 +454,16 @@ fn a_change_held_back_is_not_counted_as_taken() {
         .unwrap();
     lifecycle::close_normal(&b.session, b.id(), &b.machine, CloseReason::Quit).unwrap();
 
+    let listed = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&listed);
+    let counting = link::testing::run_at(link::Step::ListingRecord, move || {
+        count.fetch_add(1, Ordering::SeqCst);
+    });
     let rows = linked::compare_other_copy(&a.session, a.id(), &b.path, &passphrase()).unwrap();
+    drop(counting);
+    // One listing before anything is saved and the apply's own, then the one
+    // that counts.
+    let whole = listed.swap(0, Ordering::SeqCst);
     assert_eq!(rows.len(), 2, "{rows:?}");
     let choices = rows
         .iter()
@@ -456,7 +472,16 @@ fn a_change_held_back_is_not_counted_as_taken() {
             (r.key.clone(), choice)
         })
         .collect();
+    let count = Arc::clone(&listed);
+    let counting = link::testing::run_at(link::Step::ListingRecord, move || {
+        if count.fetch_add(1, Ordering::SeqCst) == 2 * whole && counting_fails {
+            // Cleared with the hook's guard.
+            std::mem::forget(link::testing::fail_at(link::Step::ListingRecord));
+        }
+    });
     let applied = linked::apply_other_copy(&a.session, &a.machine, a.id(), choices).unwrap();
+    drop(counting);
+    assert!(listed.load(Ordering::SeqCst) > 2 * whole, "the counting listing never ran");
 
     assert_eq!(applied.applied, 0);
     let place = a
@@ -648,7 +673,7 @@ fn make_older(source: &Path, path: &Path) {
                 "0014_record_numbers",
                 "0015_linked_copies",
                 "0016_remove_lock_settings",
-                "0017_content_digests",
+                "0018_content_digests",
             ]
             .contains(name)
         })

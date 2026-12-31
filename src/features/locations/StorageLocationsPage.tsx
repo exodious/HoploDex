@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge, Button, Icon, InsuranceWarningBadge } from "../../components";
 import { formatDollars } from "../../lib/money";
 import { useCollection, useStorageLocations } from "../app/collectionStore";
 import { useNavigation } from "../app/navigation";
+import { useSessionScope } from "../session/sessionScope";
 import { blanketAt } from "../insurance/coverage";
 import { describeCounts } from "../mounts/recordCounts";
 import { AddToLocationDialog } from "./AddToLocationDialog";
@@ -53,6 +54,19 @@ export function StorageLocationsPage() {
   const [editing, setEditing] = useState<LocationSummary | null>(null);
   const [deleting, setDeleting] = useState<LocationSummary | null>(null);
   const [filling, setFilling] = useState<LocationSummary | null>(null);
+  // Pending changes the user resumed for a location reopen its dialog (003
+  // FR-039), which takes them as its unsaved input.
+  const scope = useSessionScope();
+  useEffect(() => {
+    const resumed = scope.resumed?.draft;
+    if (resumed?.kind !== "location") return;
+    if (resumed.mode === "add") setAdding(true);
+    else {
+      const location = locations.find((l) => l.id === resumed.targetId);
+      if (location) setEditing(location);
+      else if (loaded) void scope.resumeFailed("The storage location wasn't found.");
+    }
+  }, [scope, locations, loaded]);
 
   const total = locations.reduce((n, l) => n + l.value, 0) + unassigned.value;
   const hasUnassigned = unassigned.firearmCount + unassigned.accessoryCount > 0;

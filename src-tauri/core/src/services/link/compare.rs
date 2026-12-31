@@ -175,6 +175,7 @@ impl Own {
         if !self.unseen(kind, uid, &["added"], seen) {
             let mut added = Vec::new();
             for ((k, u), marks) in &self.0 {
+                super::folder::go_on()?;
                 if is_attachment(k)
                     && marks.iter().any(|(group, n)| group == "added" && unseen(*n, seen))
                     && owner_of(conn, k, u)?.is_some_and(|o| o.0 == kind && o.1 == uid)
@@ -185,6 +186,7 @@ impl Own {
             attached(&mut found, conn, kind, uid, &added)?;
         }
         for (k, u, group) in values::pointing_at(conn, kind, uid)? {
+            super::folder::go_on()?;
             if self.unseen(&k, &u, &[group.as_str(), "added"], seen) {
                 found.extend(display::label(conn, &k, &u).map(Unseen::UsedBy));
             }
@@ -195,6 +197,7 @@ impl Own {
     /// Whether a photo or document added to the record here is unseen.
     fn attached_unseen(&self, conn: &Connection, kind: &str, uid: &str, seen: u64) -> Result<bool> {
         for ((attachment, attached), marks) in &self.0 {
+            super::folder::go_on()?;
             if is_attachment(attachment)
                 && marks.iter().any(|(group, n)| group == "added" && unseen(*n, seen))
                 && owner_of(conn, attachment, attached)?
@@ -256,6 +259,8 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
 
     // Records, policies and locations first: attachments depend on them.
     for ((kind, uid), word) in words.iter().filter(|((kind, _), _)| !is_attachment(kind)) {
+        super::testing::check(super::testing::Step::IncomingRecord)?;
+        super::folder::go_on()?;
         let here = values::id_of(conn, kind, uid)?.is_some();
         match word.presence {
             Some((false, i)) => {
@@ -325,6 +330,7 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
     }
 
     for ((kind, uid), word) in words.iter().filter(|((kind, _), _)| is_attachment(kind)) {
+        super::folder::go_on()?;
         let Some((added, i)) = word.presence else { continue };
         let here = values::id_of(conn, kind, uid)?.is_some();
         if !added {
@@ -363,6 +369,7 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
     // A disposal takes mounts off: one made here that its writer hasn't seen
     // isn't lost without a choice.
     for x in items.iter_mut().filter(|x| x.act == Act::Group && x.group == "status") {
+        super::folder::go_on()?;
         let (kind, uid) = (x.kind.as_str(), x.uid.as_str());
         let disposed: bool = sql((*sources(x.source)?).cached_row(
             &format!("SELECT status = 'disposed' FROM {} WHERE uid = ?1", values::table(kind)),
@@ -391,6 +398,7 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
     // (041 FR-018); what it brings back may point further.
     let mut next = 0;
     while next < items.len() {
+        super::folder::go_on()?;
         let source = items[next].source;
         for (kind, uid, _) in brought(&*sources(source)?, &items, &items[next])? {
             let about = |x: &Item, act| x.act == act && x.kind == kind && x.uid == uid;
@@ -416,6 +424,7 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
     if items.iter().any(|x| deletes(x) && x.group == "added") {
         // By owner, what the files add to it; by target, what takes to it.
         for ((kind, uid), word) in &words {
+            super::folder::go_on()?;
             if is_attachment(kind)
                 && let Some((true, i)) = word.presence
                 && let Some(owner) = owner_of(&*sources(i)?, kind, uid)?
@@ -424,6 +433,7 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
             }
         }
         for x in &items {
+            super::folder::go_on()?;
             let user = (x.kind.clone(), x.uid.clone());
             let word = words.get(&user);
             for (kind, uid, group) in brought(&*sources(x.source)?, &items, x)? {
@@ -440,6 +450,7 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
         }
     }
     for x in items.iter_mut().filter(|x| deletes(x)) {
+        super::folder::go_on()?;
         if x.group == "deleted" {
             x.unseen = own.changes(conn, &x.kind, &x.uid, seen(x.source))?;
             continue;
@@ -456,6 +467,7 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
             attached(&mut x.unseen, &source, &x.kind, &x.uid, added)?;
         }
         for ((kind, uid), i) in users.remove(&thing).unwrap_or_default() {
+            super::folder::go_on()?;
             let name = match display::label(conn, &kind, &uid) {
                 Some(name) => Some(name),
                 None => display::label(&*sources(i)?, &kind, &uid),
@@ -464,6 +476,7 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
         }
     }
     for x in items.iter_mut().filter(|x| x.group == "mainPhoto") {
+        super::folder::go_on()?;
         let source = sources(x.source)?;
         if let Some(id) = values::id_of(&source, &x.kind, &x.uid)?
             && let Some(main) = values::main_photo(&source, &x.kind, id)?

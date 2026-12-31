@@ -1,18 +1,20 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "../../components";
-import { render } from "../../test/sessionScope";
+import { render, setResumedDraft } from "../../test/sessionScope";
+import { currentDraft } from "../session/usePendingDraft";
 import { CollectionContext } from "../app/collectionStore";
 import type { CollectionState } from "../app/collectionStore";
 import { StorageLocationsPage } from "./StorageLocationsPage";
 import type { ListStorageLocationsOutput } from "./types";
 
 const getImpact = vi.fn();
+const updateLocation = vi.fn();
 const deleteLocation = vi.fn();
 vi.mock("./storageLocationService", () => ({
   createStorageLocation: vi.fn(),
-  updateStorageLocation: vi.fn(),
+  updateStorageLocation: (_scope: unknown, id: number, input: unknown) => updateLocation(id, input),
   moveToStorageLocation: vi.fn(),
   getStorageLocationDeletionImpact: (_scope: unknown, id: number) => getImpact(id),
   deleteStorageLocation: (_scope: unknown, id: number, to: unknown) => deleteLocation(id, to),
@@ -200,5 +202,30 @@ describe("StorageLocationsPage (029 FR-002)", () => {
     const dialog = await screen.findByRole("alertdialog");
     await user.click(within(dialog).getByRole("button", { name: "Delete storage location" }));
     expect(deleteLocation).toHaveBeenCalledWith(2, null);
+  });
+});
+
+// #491: an edit kept through a lock opens again from this page.
+describe("StorageLocationsPage with a resumed edit (003 FR-039)", () => {
+  afterEach(() => setResumedDraft(null));
+
+  it("opens the Edit dialog filled, and saving updates that location", async () => {
+    const user = userEvent.setup();
+    updateLocation.mockResolvedValue({ id: 1, name: "Lodge", notes: "Up north" });
+    renderPage();
+    await user.click(screen.getByRole("button", { name: "Edit Cabin" }));
+    await user.clear(screen.getByLabelText(/^Name/));
+    await user.type(screen.getByLabelText(/^Name/), "Lodge");
+    const draft = currentDraft();
+    expect(draft).toMatchObject({ kind: "location", mode: "edit", targetId: 1 });
+
+    cleanup();
+    setResumedDraft(draft);
+    renderPage();
+    const dialog = await screen.findByRole("dialog", { name: "Edit storage location" });
+    expect(within(dialog).getByLabelText(/^Name/)).toHaveValue("Lodge");
+    expect(within(dialog).getByLabelText("Notes")).toHaveValue("Up north");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    expect(updateLocation).toHaveBeenCalledWith(1, { name: "Lodge", notes: "Up north" });
   });
 });

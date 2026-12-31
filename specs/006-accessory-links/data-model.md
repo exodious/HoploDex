@@ -322,6 +322,8 @@ CHECK (mode <> 'coverage' OR kind IN ('firearm', 'accessory')),
 `DraftKind` gains `Accessory`. `validate_draft` allows an accessory the same
 modes as a firearm (FR-027).
 
+_Amended 2026-12-30: `kind` also allows `'location'`, with mode `'add'` or `'edit'` ([#491](https://github.com/exodious/HoploDex/issues/491))._
+
 ## Value summary (derived, not stored)
 
 Recomputed on every call, as before (001 FR-015, research.md §11):

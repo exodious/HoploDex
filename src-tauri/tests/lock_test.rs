@@ -25,6 +25,7 @@ use hoplodex_lib::commands::import_export::ops::IMPORT_BATCH_ROWS;
 use hoplodex_lib::commands::import_export::{ImportFile, ImportSessionStore, ops as import_export};
 use hoplodex_lib::commands::preview::ops as preview;
 use hoplodex_lib::db;
+use hoplodex_lib::db::upgrade::testing::{self, Point};
 use hoplodex_lib::models::database::{
     BackupInfo, BackupLocationInput, BackupOutcome, BackupSettingsInput, BackupSettingsSaved,
     CloseReason, Draft, DraftKind, DraftMode, ExistingBackupsChoice, IdlePauseReason, LockSettings,
@@ -1437,17 +1438,39 @@ impl World {
         let (world, slot, fired) = (Arc::clone(self), Arc::clone(&locker), AtomicBool::new(false));
         self.events.on_event(move |name, payload| {
             if name == event && when(payload) && !fired.swap(true, Ordering::SeqCst) {
-                let before = world.session.lock_generation();
-                let (session, machine, lock) =
-                    (Arc::clone(&world.session), Arc::clone(&world.machine), Arc::clone(&lock));
-                *slot.lock().unwrap() = Some(thread::spawn(move || lock(&session, &machine)));
-                let deadline = Instant::now() + Duration::from_secs(10);
-                while world.session.lock_generation() == before {
-                    assert!(Instant::now() < deadline, "the lock never came");
-                    thread::sleep(Duration::from_millis(1));
-                }
+                *slot.lock().unwrap() = Some(world.bring(&lock));
             }
         });
+        locker
+    }
+
+    /// [`lock_at`](Self::lock_at) at a restore's test `point`, past its last
+    /// check for a stop, as the database's file is replaced.
+    pub(crate) fn lock_at_point(
+        self: &Arc<Self>,
+        scope: testing::Scope,
+        point: Point,
+        lock: LockEvent,
+    ) -> (testing::Scope, Arc<Mutex<Option<JoinHandle<()>>>>) {
+        let locker = Arc::new(Mutex::new(None));
+        let (world, slot) = (Arc::clone(self), Arc::clone(&locker));
+        let scope = scope.at_point(point, move |_| {
+            *slot.lock().unwrap() = Some(world.bring(&lock));
+        });
+        (scope, locker)
+    }
+
+    /// `lock` from a thread of its own, once it has been noted.
+    fn bring(self: &Arc<Self>, lock: &LockEvent) -> JoinHandle<()> {
+        let before = self.session.lock_generation();
+        let (session, machine, lock) =
+            (Arc::clone(&self.session), Arc::clone(&self.machine), Arc::clone(lock));
+        let locker = thread::spawn(move || lock(&session, &machine));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.session.lock_generation() == before {
+            assert!(Instant::now() < deadline, "the lock never came");
+            thread::sleep(Duration::from_millis(1));
+        }
         locker
     }
 
@@ -1519,8 +1542,8 @@ pub(crate) fn restore_open(world: &World, backup: &str) -> Result<(), CommandErr
     .map(|_| ())
 }
 
-/// "Lock now" during a restore over the open database locks the restored
-/// one, whatever this computer's lock settings.
+/// "Lock now" as a restore replaces the open database's file locks the
+/// restored one, whatever this computer's lock settings.
 #[test]
 fn lock_now_during_a_restore_locks_the_restored_database() {
     let world = Arc::new(World::new());
@@ -1529,7 +1552,8 @@ fn lock_now_during_a_restore_locks_the_restored_database() {
     let lock_now: LockEvent = Arc::new(move |session: &Session, machine: &MachineSettings| {
         databases::lock_database(session, id, machine, None).ok();
     });
-    let locker = world.lock_at("restore:progress", replacing, lock_now);
+    let (_scope, locker) =
+        world.lock_at_point(testing::scope(world.dir.path()), Point::BeforeReplace, lock_now);
 
     let restored = restore_open(&world, &backup);
     join(&world, &locker);
@@ -1538,9 +1562,9 @@ fn lock_now_during_a_restore_locks_the_restored_database() {
     world.assert_locked_at_once(restored, "lockedByUser", "lock now");
 }
 
-/// A screen lock or a sleep while a database that doesn't open is restored,
-/// with nothing open: the restored database is locked once it opens, as this
-/// computer's lock settings say.
+/// A screen lock or a sleep once a restore over a database that doesn't open
+/// has replaced its file, with nothing open: the restored database is locked
+/// once it opens, as this computer's lock settings say.
 #[test]
 fn a_screen_lock_or_a_sleep_during_a_damaged_restore_locks_the_restored_database() {
     for (lock, reason) in [(screen_lock(), "screenLocked"), (sleep(), "sleep")] {
@@ -1557,7 +1581,8 @@ fn a_screen_lock_or_a_sleep_during_a_damaged_restore_locks_the_restored_database
         .unwrap();
         let id = world.machine.recent_entry(&world.path()).unwrap().database_id.unwrap();
         let backup = backups::list(&world.backup_folder(), &id).unwrap().remove(0).path;
-        let locker = world.lock_at("restore:progress", replacing, lock);
+        let (_scope, locker) =
+            world.lock_at_point(testing::scope(world.dir.path()), Point::DamagedReplaced, lock);
 
         let restored = backups_ops::restore_backup(
             &world.session,
@@ -2167,8 +2192,8 @@ fn a_lock_while_the_keyring_asks_during_a_restore_leaves_for_the_chooser_at_once
     );
 }
 
-/// 003 FR-038: a lock that came during the restore, before the keyring is asked,
-/// has sent the page to the chooser by then.
+/// 003 FR-038: a lock that came as the restore replaced the file, before the
+/// keyring is asked, has sent the page to the chooser by then.
 #[test]
 fn a_lock_before_the_keyring_is_asked_during_a_restore_has_left_for_the_chooser() {
     let world = Arc::new(World::new());
@@ -2178,12 +2203,11 @@ fn a_lock_before_the_keyring_is_asked_during_a_restore_has_left_for_the_chooser(
     let ended = json!(world.session.current_id());
     let seen = Arc::new(Mutex::new(None));
     let (asking, found) = (Arc::clone(&world), Arc::clone(&seen));
-    let _scope =
-        db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
-            *found.lock().unwrap() =
-                Some((asking.told_closed(&ended), asking.lock_messages("screenLocked")));
-        });
-    let locker = world.lock_at("restore:progress", replacing, screen_lock());
+    let scope = testing::scope(world.dir.path()).before_passphrase_refresh(move || {
+        *found.lock().unwrap() =
+            Some((asking.told_closed(&ended), asking.lock_messages("screenLocked")));
+    });
+    let (_scope, locker) = world.lock_at_point(scope, Point::BeforeReplace, screen_lock());
 
     let restored = restore_open(&world, &backup);
     join(&world, &locker);

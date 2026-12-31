@@ -203,6 +203,8 @@ _Amended 2026-12-30: a photo's and document's content goes in as its saved SHA-2
 6. A recipient entry, or a supplement, unlocks the file key; without one the file waits.
 7. The database opens, every page passes its check, and the schema is right. Then compare (FR-016).
 
+_Amended 2026-12-30: the database check leaves out `cipher_integrity_check`, so that a lock stops it; the signed length and hash (5) cover every page, and every page read is authenticated ([commands and the session](../../docs/architecture/commands-and-session.md#a-lock-during-a-restore-a-move-here-an-exchange-or-a-comparison))._
+
 ## Compare and apply
 
 - **FR-016** Compare reads **all waiting files from all other copies together**, so only each copy's latest word on a field group counts. A file is read only after the files its writer had itself applied. Each file also names the last one in its writer's sequence before it (re-issues and supplements aren't part of the sequence): until that one has arrived, it and that copy's later files wait (the folder may still be filling). A number used up by a failed write is never waited for, and a file not locked to this copy waits for a key supplement (FR-040).

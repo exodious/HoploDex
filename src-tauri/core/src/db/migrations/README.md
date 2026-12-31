@@ -54,35 +54,10 @@ triggers before step 1 and make them again at the end (`0014_record_numbers`).
 3.26 that rewrites the other tables' foreign keys to follow the old name, and
 they would end up pointing at a table that is then dropped.
 
-Worked example: adding `location` to the kinds a draft in `pending_changes` may
-have (#16). The `CHECK` on `kind` changes, so the table is rebuilt (the
-real table's columns are in `0001_initial.sql`; this is the pattern):
-
-```sql
--- NNNN_pending_changes_location.sql
-CREATE TABLE new_pending_changes (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    kind TEXT NOT NULL CHECK (kind IN ('firearm', 'policy', 'accessory', 'location')),
-    mode TEXT NOT NULL CHECK (mode IN ('add', 'edit', 'dispose', 'restore', 'coverage')),
-    target_id INTEGER,
-    label TEXT NOT NULL,
-    form_version INTEGER NOT NULL,
-    values_json TEXT NOT NULL CHECK (length(values_json) <= 1048576),
-    saved_at TEXT NOT NULL,
-    CHECK (mode <> 'coverage' OR kind IN ('firearm', 'accessory')),
-    CHECK (target_id IS NOT NULL OR mode = 'add')
-);
-
-INSERT INTO new_pending_changes
-    (id, kind, mode, target_id, label, form_version, values_json, saved_at)
-SELECT id, kind, mode, target_id, label, form_version, values_json, saved_at
-FROM pending_changes;
-
-DROP TABLE pending_changes;
-ALTER TABLE new_pending_changes RENAME TO pending_changes;
--- pending_changes has no index or trigger; a table that has them recreates
--- each here, word for word.
-```
+Worked example: `0017_pending_changes_location.sql` (#491), which adds
+`location` to the kinds a draft in `pending_changes` may have. The `CHECK` on
+`kind` changes, so the table is rebuilt. `pending_changes` has no index or
+trigger; a table that has them recreates each after the rename, word for word.
 
 `pending_changes` is one of the tables the open reads before any step runs, so
 this rebuild keeps its name and every column. A table other tables link to

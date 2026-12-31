@@ -1789,12 +1789,16 @@ pub mod ops {
     /// Opens a linked copy of another computer here (042 FR-014). Needs no
     /// session: the collection isn't open.
     pub fn move_linked_copy_here(
-        _session: &Session,
+        session: &Session,
         machine: &MachineSettings,
         path: &Path,
         passphrase: &Passphrase,
     ) -> R<()> {
-        link::move_here(path, passphrase, &machine.identity())
+        // A sleep or a screen lock stops it before the copy's keys change
+        // (042 FR-014, 003 FR-037).
+        let operation = session.operations().begin(OperationKind::MoveLinkedCopy, None)?;
+        operation.set_stops_with_session();
+        link::move_here_unless(path, passphrase, &machine.identity(), &|| operation.is_canceled())
     }
 
     /// Sends this copy's unsent changes before the connection closes (042
@@ -1942,12 +1946,15 @@ pub mod ops {
         }
         upgraded?.map_err(|_| unreadable())?;
         link::testing::check(link::testing::Step::ComparisonUpgraded)?;
+        // Listing looks for a stop between records, as applying does.
+        let watch = watch_of(session, id, Some(guard.cancel_flag()))?;
         session.inspect_mut(id, |open| {
             // Nothing is held past a lock that came meanwhile (042 FR-025).
             if guard.is_canceled() || session.lock_generation() != locks {
                 return Err(stopped());
             }
-            let rows = compared_rows(&open.conn, &conn)?;
+            let rows = link::watching(watch, || compared_rows(&open.conn, &conn))
+                .map_err(|err| if guard.is_canceled() { stopped() } else { err })?;
             let shown = rows.clone();
             let _scratch = scratch.0.take().expect("not held yet");
             open.exchange.compare = Some(CompareHeld { rows, conn: Some(conn), _scratch });
@@ -1993,14 +2000,14 @@ pub mod ops {
                 return Err(err);
             }
             refuse_form(session, id)?;
-            link::apply_open(&open.conn, &conn, &choices)?;
-            // What apply held back (041 FR-019) still differs, so isn't counted.
-            let left = compared_rows(&open.conn, &conn).unwrap_or_default();
+            let kept = link::apply_open_keeping(&open.conn, &conn, &choices)?;
+            // What still differs isn't counted. A listing stopped after the
+            // take is saved leaves what apply held back (041 FR-019).
+            let left = compared_rows(&open.conn, &conn)
+                .map_or(kept, |rows| rows.into_iter().map(|row| row.key).collect());
             Ok(choices
                 .iter()
-                .filter(|(key, choice)| {
-                    **choice == Choice::Theirs && !left.iter().any(|row| &row.key == *key)
-                })
+                .filter(|(key, choice)| **choice == Choice::Theirs && !left.contains(*key))
                 .count())
         });
         held.conn = std::rc::Rc::try_unwrap(conn).ok();

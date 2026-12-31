@@ -108,6 +108,7 @@ function resumedRoute(resumed: Draft | null): Route {
     return resumed.targetId != null
       ? { page: "policy", id: resumed.targetId }
       : { page: "insurance" };
+  if (resumed?.kind === "location") return { page: "locations" };
   return { page: "collection" };
 }
 

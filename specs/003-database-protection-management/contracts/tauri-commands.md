@@ -133,6 +133,8 @@ _Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417
 
 _Amended 2026-12-26: a lock, a quit or a sleep stops a passphrase change and the making of a linked copy. `OperationKind` also takes `"makeLinkedCopy"`, and the `operationStopped` notice takes `byLock?: true` for a passphrase change stopped by a lock other than sleep ([commands and the session](../../../docs/architecture/commands-and-session.md))._
 
+_Amended 2026-12-30: and a restore and moving a linked copy here. `OperationKind` also takes `"moveLinkedCopy"`, `byLock` is also sent for a restore, and `move_linked_copy_here` then fails with `OPERATION_STOPPED` ([commands and the session](../../../docs/architecture/commands-and-session.md#a-lock-during-a-restore-a-move-here-an-exchange-or-a-comparison))._
+
 type CloseReason =
   "closed" | "switched" | "quit" | "lockedByUser" | "idle" | "screenLocked" | "sleep" | "shutdown" | "takenOver";
 
@@ -213,6 +215,8 @@ type ExistingBackupsOutcome =
 ```
 
 _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): `DatabaseStatus` gains `sessionId`, and `PendingSummary` gains `savedByVersion` and `appVersion` (FR-015, FR-016)._
+
+_Amended 2026-12-30: `PendingSummary.kind` and `Draft.kind` also take `"location"`, with mode `"add"` or `"edit"` ([#491](https://github.com/exodious/HoploDex/issues/491))._
 
 ---
 

@@ -46,7 +46,8 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     ("0014_record_numbers", include_str!("migrations/0014_record_numbers.sql")),
     ("0015_linked_copies", include_str!("migrations/0015_linked_copies.sql")),
     ("0016_remove_lock_settings", include_str!("migrations/0016_remove_lock_settings.sql")),
-    ("0017_content_digests", include_str!("migrations/0017_content_digests.sql")),
+    ("0017_pending_changes_location", include_str!("migrations/0017_pending_changes_location.sql")),
+    ("0018_content_digests", include_str!("migrations/0018_content_digests.sql")),
 ];
 
 /// The cipher page size, which is also the size of the page-1 probe
@@ -505,17 +506,25 @@ pub(crate) fn key_copy(path: &Path, passphrase: &Passphrase) -> rusqlite::Result
     Ok(conn)
 }
 
-/// Opens a restore's copy, which is to replace a database, with the
-/// passphrase it should have, and proves it sound
-/// before anything is replaced (003 research.md §4): every page's HMAC
+/// Opens a copy with the passphrase it should have, and proves it sound
+/// before anything is made of it (003 research.md §4): every page's HMAC
 /// (`cipher_integrity_check`), then [`check_schema`] (a HoploDex database, no
 /// migration this build doesn't know, and only the objects its steps make),
 /// then SQLite's own `integrity_check`. Returns the
 /// connection so the caller can stamp the copy. Nothing else knows about
 /// the copy, so it is not locked exclusively.
 pub fn check_copy(path: &Path, passphrase: &Passphrase) -> Result<Connection, OpenError> {
+    check_copy_unless(path, passphrase, &|| false)
+}
+
+/// [`check_copy`], which `stop` interrupts where SQLite can (003 FR-037).
+pub(crate) fn check_copy_unless(
+    path: &Path,
+    passphrase: &Passphrase,
+    stop: &dyn Fn() -> bool,
+) -> Result<Connection, OpenError> {
     let conn = key_copy(path, passphrase).map_err(OpenError::classify)?;
-    check(conn, path, true, &|| false)
+    check(conn, path, true, stop)
 }
 
 /// [`check_copy`] for a copy that is only read (another copy compared, an older
@@ -535,8 +544,8 @@ pub(crate) fn check_read_copy(
 }
 
 /// [`check_copy`] for a copy just written from the open database (a passphrase
-/// change's, a new linked copy), which a lock interrupts once `stop` says so
-/// (003 FR-037). It leaves out `cipher_integrity_check`, as
+/// change's, a new linked copy) or a restore's copy of a backup, which a lock
+/// interrupts once `stop` says so (003 FR-037). It leaves out `cipher_integrity_check`, as
 /// [`check_read_copy`] does, but keeps `secure_delete` on: the caller rewrites
 /// rows on this connection, and the copy is kept.
 pub(crate) fn check_new_copy(
@@ -557,15 +566,29 @@ fn check(
     conn.query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get::<_, i64>(0))
         .map_err(OpenError::classify)?;
 
+    let interrupted = || {
+        OpenError::Internal(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_INTERRUPT),
+            None,
+        ))
+    };
     // It returns a row for each page that fails, and none when all pass.
-    if every_page
-        && conn
+    if every_page {
+        #[cfg(feature = "upgrade-test-steps")]
+        let _ = upgrade::testing::reach(upgrade::testing::Point::CheckingPages, path, Some(&conn));
+        // Nothing interrupts the page check, so a stop asked before it is
+        // heeded first (003 FR-037).
+        if stop() {
+            return Err(interrupted());
+        }
+        if conn
             .prepare("PRAGMA cipher_integrity_check")
             .and_then(|mut stmt| stmt.query([])?.next().map(|row| row.is_some()))
             .map_err(OpenError::classify)?
-    {
-        log::error!("the copy {} failed its checks", crate::logging::place(path));
-        return Err(OpenError::Damaged);
+        {
+            log::error!("the copy {} failed its checks", crate::logging::place(path));
+            return Err(OpenError::Damaged);
+        }
     }
     // Before `integrity_check`: a file that isn't a HoploDex database, or is
     // a newer one's, is told so, not that it's damaged.
@@ -573,10 +596,7 @@ fn check(
     #[cfg(feature = "upgrade-test-steps")]
     let _ = upgrade::testing::reach(upgrade::testing::Point::CheckingCopy, path, Some(&conn));
     if stop() {
-        return Err(OpenError::Internal(rusqlite::Error::SqliteFailure(
-            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_INTERRUPT),
-            None,
-        )));
+        return Err(interrupted());
     }
     let (conn, integrity) = stoppable(conn, stop, |conn| {
         conn.query_row("PRAGMA integrity_check", [], |row| row.get::<_, String>(0))

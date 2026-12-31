@@ -5,7 +5,7 @@ import { useSessionScope } from "./sessionScope";
 import * as sessionService from "./sessionService";
 
 /**
- * The firearm or policy form with unsaved input, for the session layer
+ * A form with unsaved input, for the session layer
  * (003 plan.md): closing, switching or quitting asks save, discard or
  * cancel about it first (003 FR-010, contracts/ui-databases.md §6), and a lock
  * keeps its input as pending changes instead (003 FR-039). While it has unsaved
@@ -37,6 +37,12 @@ export interface RegisteredForm extends DirtyForm {
   isDirty: boolean;
   /** The form and its own state, as a draft keeps them. */
   draft: DraftTarget & { values: unknown };
+  /** It holds typed text that is not a change of its own, so the draft is kept
+   * though closing wouldn't ask about it (#491). */
+  holdsText?: boolean;
+  /** A dialog opened on top of a form, whose draft keeps its text: it is only
+   * asked about at a close, when nothing beneath it has changes (#491). */
+  onTop?: boolean;
 }
 
 interface Registration {
@@ -127,7 +133,7 @@ export function useDirtyForm(form: RegisteredForm): void {
     };
   }, []);
 
-  const json = form.isDirty ? JSON.stringify(draftOf(form)) : "null";
+  const json = kept(form) ? JSON.stringify(draftOf(form)) : "null";
   useEffect(() => {
     const entry = registration.current;
     // Clean from the start: nothing to stage or clear.
@@ -156,23 +162,29 @@ function listenForBlur(): () => void {
   };
 }
 
-function latestDirty(): RegisteredForm | null {
+/** Whether a lock keeps the form's draft. */
+function kept(form: RegisteredForm): boolean {
+  return !form.onTop && (form.isDirty || form.holdsText === true);
+}
+
+/** The most recently opened form that `wanted` picks. */
+function latest(wanted: (form: RegisteredForm) => boolean): RegisteredForm | null {
   for (let i = registered.length - 1; i >= 0; i--) {
-    if (registered[i].current.isDirty) return registered[i].current;
+    if (wanted(registered[i].current)) return registered[i].current;
   }
   return null;
 }
 
 /** The most recently opened form with unsaved input, if any. */
 export function getDirtyForm(): DirtyForm | null {
-  const form = latestDirty();
+  const form = latest((f) => f.isDirty && !f.onTop) ?? latest((f) => f.isDirty);
   return form && { label: form.label, submit: form.submit };
 }
 
 /** The unsaved input at this moment, for "lock now" (003 FR-035), which keeps
  * it exactly as it is rather than as last staged. */
 export function currentDraft(): Draft | null {
-  const form = latestDirty();
+  const form = latest(kept);
   return form && draftOf(form);
 }
 
@@ -254,5 +266,5 @@ function markStaged(scope: SessionScope, draft: Draft, target: DraftTarget): voi
   // Opened with nothing left to save (a resumed draft matching what is saved,
   // or pruned to it, 014 FR-020): the backend's copy goes now, or a lock would
   // keep it (014 FR-019).
-  if (!from.current.isDirty) schedule(from, null);
+  if (!kept(from.current)) schedule(from, null);
 }

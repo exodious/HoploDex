@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::databases::ops as databases;
+use hoplodex_lib::db::upgrade::testing::{self, Point};
 use hoplodex_lib::models::database::{
     CloseReason, LockSettings, LockSettingsInput, validate_lock_settings_input,
 };
@@ -268,8 +269,8 @@ fn backed_up(world: &World) -> String {
     backups::list(&world.backup_folder(), &world.database_id()).unwrap().remove(0).path
 }
 
-/// 043 FR-008, US4-4, Edge Cases: a screen lock during a restore over the open
-/// database is decided by this computer's choice alone, which the restore can't
+/// 043 FR-008, US4-4, Edge Cases: a screen lock as a restore replaces the open
+/// database's file is decided by this computer's choice alone, which the restore can't
 /// change; before, the settings of the backup and of the database it replaced
 /// were both asked.
 #[test]
@@ -279,7 +280,11 @@ fn a_screen_lock_during_a_restore_follows_this_computers_choice() {
         let world = Arc::new(World::new());
         let backup = backed_up(&world);
         this_computer(&world, 10, on);
-        let locker = world.lock_at("restore:progress", replacing, screen_lock());
+        let (_scope, locker) = world.lock_at_point(
+            testing::scope(world.dir.path()),
+            Point::BeforeReplace,
+            screen_lock(),
+        );
 
         let restored = restore_open(&world, &backup);
         join(&world, &locker);

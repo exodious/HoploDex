@@ -435,7 +435,7 @@ pub mod testing {
     /// linked from their `thumbnail_photo_id`, in 009 research.md §7's order: it
     /// changes the table's `CHECK` (a sort order is never negative), and
     /// creates the table's indexes and triggers again, as the steps up to
-    /// `0017_content_digests.sql` leave them, as a real rebuild of `photos`
+    /// `0018_content_digests.sql` leave them, as a real rebuild of `photos`
     /// must: `idx_photos_summary` is named by `INDEXED BY` in the photo reads.
     /// Every row, `uid`, owner and thumbnail link is kept.
     pub const PHOTOS_REBUILD: (&str, &str) = (
@@ -566,6 +566,11 @@ BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;"
         /// After a restore's last cancel check, before the open database's
         /// file is replaced.
         BeforeReplace,
+        /// Once a restore over a database that doesn't open has replaced its
+        /// file.
+        DamagedReplaced,
+        /// In `db`'s check of a copy, just before SQLCipher's page check.
+        CheckingPages,
         /// In `db`'s check of a copy, just before SQLite's `integrity_check`.
         CheckingCopy,
         /// In `db`'s check of a copy, once `integrity_check` has run to its end.

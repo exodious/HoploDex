@@ -1144,3 +1144,41 @@ fn a_new_database_still_has_what_an_older_layout_must_keep() {
         "the table pending_changes is gone: the backup's stamp empties it (009 research.md §13)"
     );
 }
+
+/// #491: the step that lets a storage location's input be kept leaves changes
+/// an earlier version already kept as they were. Found by name: its number is
+/// whatever is free when it lands.
+#[test]
+fn the_location_step_keeps_the_kept_changes_and_accepts_a_location() {
+    let at = db::MIGRATIONS
+        .iter()
+        .position(|(name, _)| name.ends_with("_pending_changes_location"))
+        .expect("no step adds the location kind");
+    let dir = TempDir::new().unwrap();
+    let conn = app_connection(&dir.path().join("Older.hoplodex"));
+    // As the runner does.
+    conn.pragma_update(None, "foreign_keys", "OFF").unwrap();
+    for (name, sql) in &db::MIGRATIONS[..at] {
+        conn.execute_batch(sql).unwrap_or_else(|err| panic!("{name}: {err}"));
+    }
+    conn.execute(
+        "INSERT INTO pending_changes (id, kind, mode, target_id, label, form_version,
+                                      values_json, saved_at)
+         VALUES (1, 'accessory', 'coverage', 5, 'Sling (edit)', 3, '{\"notes\":\"é\"}',
+                 '2026-09-25T12:00:00Z')",
+        [],
+    )
+    .unwrap();
+    let kept = rows_as_text(&conn, "SELECT * FROM pending_changes");
+
+    conn.execute_batch(db::MIGRATIONS[at].1).expect("the location step");
+
+    assert_eq!(rows_as_text(&conn, "SELECT * FROM pending_changes"), kept);
+    conn.execute(
+        "INSERT OR REPLACE INTO pending_changes (id, kind, mode, label, form_version,
+                                                 values_json, saved_at)
+         VALUES (1, 'location', 'add', 'New storage location', 1, '{}', '2026-09-25T12:00:00Z')",
+        [],
+    )
+    .expect("a location draft is accepted");
+}

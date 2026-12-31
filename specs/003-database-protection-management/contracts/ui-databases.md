@@ -110,6 +110,7 @@ collection data, top-bar tabs or counts are shown.
     <folder>, and HoploDex no longer manages them there. The new backup
     location is kept." (FR-037)
     _Amended 2026-12-26: a passphrase change stopped by a lock other than sleep reads "The passphrase change was stopped. <name> still opens with its current passphrase.", and a stopped linked copy, by any lock, "Making the linked copy was stopped. No copy was made, and <name> is unchanged."_
+    _Amended 2026-12-30: a restore stopped by a lock other than sleep reads "The restore was stopped. Nothing was restored, and <name> is unchanged."_
   - backups left behind (a move cut short by a crash, research §22): "The
     backups of <name> were not all moved. <n> are still in <folder>, and
     HoploDex no longer manages them there."
@@ -595,6 +596,8 @@ adds "<label> no longer exists, so these changes can only be discarded." and
 only **Discard changes** is offered.
 
 _Amended by [spec 008](../../008-hardening-batch/contracts/ui.md): the dialog also names the version that kept the changes, offers **Close the database** in every case, shows an Opening… state while Resume works, and returns if the form can't open (008 contracts/ui.md §1)._
+
+_Amended 2026-12-30: for a storage location's pending changes, Resume editing opens the Storage locations page and its add or edit dialog ([#491](https://github.com/exodious/HoploDex/issues/491))._
 
 A draft's values come from the database, perhaps from another computer, so
 the form takes only the fields it has, and only those of the same kind (a

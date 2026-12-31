@@ -123,7 +123,12 @@ pub fn open_database(
     path: &Path,
     passphrase: &Passphrase,
 ) -> Result<std::result::Result<Connection, RefusalReason>> {
-    let conn = match db::check_copy(path, passphrase) {
+    // Only read, so checked as a compared copy is, which a lock can stop (003
+    // FR-037).
+    let checked = db::check_read_copy(path, passphrase, &folder::stop_asked);
+    // A stopped check says nothing about the file: it is read again later.
+    folder::go_on()?;
+    let conn = match checked {
         Ok(conn) => conn,
         Err(OpenError::NewerVersion) => return Ok(Err(RefusalReason::Newer)),
         Err(OpenError::InUse) => {
@@ -135,7 +140,10 @@ pub fn open_database(
         Err(OpenError::Internal(err)) => return unopened(err).map(Err),
         Err(_) => return Ok(Err(RefusalReason::Damaged)),
     };
-    Ok(upgrade_copy(&conn, path)?.map(|()| conn))
+    let (conn, upgraded) =
+        db::stoppable(conn, &folder::stop_asked, |conn| upgrade_copy(conn, path));
+    folder::go_on()?;
+    Ok(upgraded?.map(|()| conn))
 }
 
 /// Brings a checked scratch copy in an older layout up to this build's.

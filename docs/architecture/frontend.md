@@ -66,7 +66,10 @@ Mounted section is read-only apart from Mount → New accessory…. A resumed
 draft names other records as they were when it was kept, so the forms take
 their names and hosts from the collection as it is now
 (`features/mounts/currentRecords.ts`) and drop what no longer applies
-(`resumeMountedChanges`; 014 FR-020).
+(`resumeMountedChanges`; 014 FR-020). The storage location dialog registers
+its own draft when a page opens it; opened on top of a record or policy form
+(`kept`), its text is part of that form's draft (`holdsText`), and it counts
+only for the close question, when nothing beneath has changes (`onTop`).
 
 `features/session/SessionProvider` shows the database chooser whenever nothing
 is open and renders the collection's providers only while a database is, keyed

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import type { FormEvent } from "react";
 import {
   Button,
@@ -20,6 +20,7 @@ import { MAX_LONG_TEXT_CHARS, MAX_SHORT_TEXT_CHARS, textLengthError } from "../.
 import { CommandFailure } from "../../services/tauriClient";
 import { useStorageLocations } from "../app/collectionStore";
 import { LocationFormDialog } from "../locations/LocationFormDialog";
+import { draftWithLocationText } from "../locations/locationDraft";
 import { useSessionScope } from "../session/sessionScope";
 import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 import { resumedValues, useDirtyForm, useResumedDraftTaken } from "../session/usePendingDraft";
@@ -56,6 +57,10 @@ interface FormState {
   appliesWhere: "" | "every" | "chosen";
   /** The chosen locations' ids, as text, with "chosen". */
   locationIds: string[];
+  /** Typed in "New storage location…" on top of this form, kept with its draft
+   * (#491); "" when that dialog holds nothing. */
+  newLocationName: string;
+  newLocationNotes: string;
   effectiveStartDate: string;
   effectiveEndDate: string;
 }
@@ -87,6 +92,8 @@ function toFormState(policy?: InsurancePolicy): FormState {
     coversUnattached: choice(policy?.coversUnattachedAccessories, "covered", "not_covered"),
     appliesWhere: choice(policy?.coversEveryStorageLocation, "every", "chosen"),
     locationIds: (policy?.storageLocationIds ?? []).map(String),
+    newLocationName: "",
+    newLocationNotes: "",
     effectiveStartDate: policy?.effectiveStartDate ?? "",
     effectiveEndDate: policy?.effectiveEndDate ?? "",
   };
@@ -263,6 +270,13 @@ export function InsurancePolicyForm({
   const [serverError, setServerError] = useState<CommandFailure | null>(null);
   const { locations } = useStorageLocations();
   const [addingLocation, setAddingLocation] = useState(false);
+  // A resumed form reopens the dialog on top of itself (#491). After the mount,
+  // so that the dialog beneath has taken its focus first.
+  useEffect(() => {
+    if (form.newLocationName || form.newLocationNotes) setAddingLocation(true);
+    // Only as the form opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const clientErrors = validate(form);
   const overLength = lengthErrors(form);
@@ -319,13 +333,15 @@ export function InsurancePolicyForm({
   });
   const requestClose = useCloseGuard(isDirty, () => onCancel?.());
 
+  const kept = draftWithLocationText(form);
   // Closing or quitting asks about unsaved input first (003 FR-010),
   // and a lock keeps it (003 FR-039).
   useDirtyForm({
     label: initialValues ? `${initialValues.name} (edit)` : "New insurance policy",
     isDirty,
     submit: save,
-    draft: { ...target, values: form },
+    draft: { ...target, values: kept.values },
+    holdsText: kept.holdsText,
   });
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -639,6 +655,12 @@ export function InsurancePolicyForm({
       <LocationFormDialog
         open={addingLocation}
         onOpenChange={setAddingLocation}
+        kept={{
+          name: form.newLocationName,
+          notes: form.newLocationNotes,
+          onChange: (newLocationName, newLocationNotes) =>
+            setForm((prev) => ({ ...prev, newLocationName, newLocationNotes })),
+        }}
         onSaved={(saved) =>
           setForm((prev) => ({
             ...prev,

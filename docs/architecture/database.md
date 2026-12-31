@@ -96,7 +96,7 @@ or in the upgrade's transaction when it needs one. `create_exchange` makes the e
 database inside a changes file, keyed with that file's own random key and
 without an open marker.
 
-Step `0017_content_digests` adds `content_digest`, the SHA-256 of each photo's
+Step `0018_content_digests` adds `content_digest`, the SHA-256 of each photo's
 and document's content, keyed by its `uid` (042 SC-007). SQL can't make a hash,
 so it starts empty; linked copies fill it, each copy from its own stored bytes,
 and a changes file's stays empty. Triggers drop a hash when its photo or document

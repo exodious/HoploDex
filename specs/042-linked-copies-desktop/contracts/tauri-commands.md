@@ -90,6 +90,8 @@ output: null
 
 Asks for the passphrase in the native dialog (`ops::move_here_typed` on a blocking thread, as `open_database`'s), then `link::move_here` with this installation's `MachineIdentity`. Errors: `DATABASE_NOT_FOUND`, `PASSPHRASE_INCORRECT`, `LINK_NOT_LINKED`.
 
+_Amended 2026-12-30: also `OPERATION_STOPPED`, when a sleep or a screen lock that locks stops the move before the copy's keys change; `OperationKind` gains `moveLinkedCopy` ([commands and the session](../../../docs/architecture/commands-and-session.md#a-lock-during-a-restore-a-move-here-an-exchange-or-a-comparison))._
+
 ## Events
 
 | Event | Payload | Sent |
