@@ -2,6 +2,8 @@
 
 No database table is added and no migration (spec Assumptions). What is added is one setting in the computer's own settings file, and state that lives in memory for one open session. The collection's link tables are [041's](../041-copy-changes/data-model.md).
 
+_Amended 2026-12-30: the core now has one more table and step, `0018_content_digests`, for saved content hashes ([issue #451](https://github.com/exodious/HoploDex/issues/451)); see [database](../../docs/architecture/database.md)._
+
 ## Persisted: the exchange folder
 
 `machine.json` (the app's per-computer settings, never in the collection or a changes file). `RecentEntry` gains one optional field:

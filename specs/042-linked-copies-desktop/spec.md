@@ -272,6 +272,7 @@ When *Linked copies* reports that copies no longer match, the person can choose 
 
 - The core of spec 041 is used as merged, except for the two small changes the owner approved (questions 1 and 2, FR-008 and FR-009), each recorded in 041 as a one-line amendment.
 - No new database migration: the exchange folder lives in the computer's own settings and the summary lives in memory.
+  _Amended 2026-12-30: the core also changed for SC-007, adding saved content hashes and the step `0018_content_digests` ([issue #451](https://github.com/exodious/HoploDex/issues/451)); see [database](../../docs/architecture/database.md)._
 - A quiet stretch is 5 minutes after the last saved change (decision 2a).
 - The folder is looked at for new files about once a minute while a linked copy is open; the interval is the owner's answer to question 3.
 - Sleep and shutdown write nothing, since their close does no slow work; the next quiet stretch, lock, close or open sends (question 6).
