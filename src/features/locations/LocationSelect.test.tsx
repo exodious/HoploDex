@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { render } from "../../test/sessionScope";
 import { CollectionContext } from "../app/collectionStore";
 import type { CollectionState } from "../app/collectionStore";
 import { LocationSelect } from "./LocationSelect";
+import { MoveToLocationDialog } from "./MoveToLocationDialog";
+import { currentDraft } from "../session/usePendingDraft";
 
 vi.mock("./storageLocationService", () => ({
   createStorageLocation: vi.fn().mockResolvedValue({ id: 9, name: "Safe", notes: null }),
@@ -72,5 +75,86 @@ describe("LocationSelect (029 FR-002)", () => {
     await user.type(await screen.findByLabelText(/Name/), "Safe");
     await user.click(screen.getByRole("button", { name: "Add storage location" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(9));
+  });
+});
+
+// #491, 029 FR-005: the same dialog opened from "Move to location…" has no
+// form beneath it that is kept, so its input is kept as its own.
+describe("New storage location from Move to location…", () => {
+  it("stages the typed input as a new storage location", async () => {
+    const user = userEvent.setup();
+    const moving = {
+      ...collection,
+      firearms: [],
+      accessories: [],
+      firearmsById: new Map(),
+      accessoriesById: new Map(),
+    } as unknown as CollectionState;
+    render(
+      <CollectionContext.Provider value={moving}>
+        <MoveToLocationDialog
+          open
+          onOpenChange={vi.fn()}
+          chosen={[{ kind: "firearm", id: 1 }]}
+          onMove={vi.fn()}
+        />
+      </CollectionContext.Provider>,
+    );
+    await user.click(screen.getByRole("combobox", { name: /^Move to/ }));
+    await user.click(await screen.findByRole("option", { name: "New storage location…" }));
+    await user.type(await screen.findByLabelText(/Name/), "Safe room");
+
+    expect(currentDraft()).toMatchObject({
+      kind: "location",
+      mode: "add",
+      targetId: null,
+      label: "New storage location",
+    });
+    expect(JSON.stringify(currentDraft()?.values)).toContain("Safe room");
+  });
+});
+
+// #491: in a form, the new location joins the list in the same update that
+// chooses it, and the box must still show it.
+describe("New storage location inside a form", () => {
+  it("shows the new location once it is saved, and reports only its id", async () => {
+    const user = userEvent.setup();
+    const chosen = vi.fn();
+    function Host() {
+      const [locations, setLocations] = useState([{ id: 1, name: "Cabin" }]);
+      const [value, setValue] = useState<number | null>(null);
+      const collection = {
+        storageLocations: {
+          locations,
+          unassigned: { firearmCount: 0, accessoryCount: 0, value: 0 },
+        },
+        refresh: async () => {},
+      } as unknown as CollectionState;
+      return (
+        <CollectionContext.Provider value={collection}>
+          <form>
+            <LocationSelect
+              value={value}
+              onChange={(id) => {
+                chosen(id);
+                setValue(id);
+                if (id === 9) setLocations((l) => [...l, { id: 9, name: "Safe room" }]);
+              }}
+            />
+          </form>
+        </CollectionContext.Provider>
+      );
+    }
+    render(<Host />);
+    await user.click(screen.getByRole("combobox", { name: "Storage location" }));
+    await user.click(await screen.findByRole("option", { name: "New storage location…" }));
+    await user.type(await screen.findByLabelText(/Name/), "Safe room");
+    await user.click(screen.getByRole("button", { name: "Add storage location" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    expect(screen.getByRole("combobox", { name: "Storage location" })).toHaveTextContent(
+      "Safe room",
+    );
+    expect(chosen.mock.calls).toEqual([[9]]);
   });
 });

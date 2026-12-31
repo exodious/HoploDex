@@ -14,9 +14,11 @@ use hoplodex_lib::commands::accessories::ops as accessories;
 use hoplodex_lib::commands::databases::ops as databases;
 use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::commands::insurance::ops as insurance;
+use hoplodex_lib::commands::storage_locations::ops as locations;
 use hoplodex_lib::models::database::{
     BackupOutcome, CloseReason, Draft, DraftKind, DraftMode, PendingAction,
 };
+use hoplodex_lib::models::storage_location::StorageLocationInput;
 use hoplodex_lib::services::backups;
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::sandbox::Reach;
@@ -867,4 +869,133 @@ fn collection_commands_wait_for_an_accessory_draft_too() {
     )
     .unwrap();
     world.add_accessory().unwrap();
+}
+
+// --- The storage location form (#491) ----------------------------------------
+
+/// A draft of the storage location form, read from its IPC shape.
+fn location_draft(mode: &str, target_id: Option<i64>, label: &str) -> Draft {
+    serde_json::from_value(json!({
+        "formVersion": 1,
+        "kind": "location",
+        "mode": mode,
+        "targetId": target_id,
+        "label": label,
+        "values": { "name": "Safe room", "notes": "half typed, with “quotes” é\nand a second line" },
+    }))
+    .expect("`location` is a kind of form whose input can be kept")
+}
+
+fn add_location(world: &World) -> i64 {
+    world
+        .session
+        .write(world.session.current_id(), |conn| {
+            locations::create_storage_location(
+                conn,
+                &StorageLocationInput { name: "Home".into(), notes: None },
+            )
+            .map(|created| created.id)
+        })
+        .unwrap()
+}
+
+fn lock_with(world: &World, draft: Draft) {
+    databases::lock_database(
+        &world.session,
+        world.session.current_id(),
+        &world.machine,
+        Some(draft),
+    )
+    .unwrap();
+}
+
+// R1.
+#[test]
+fn a_lock_keeps_a_location_add_and_a_location_edit_and_resumes_them_exactly() {
+    for (mode, label) in [("add", "New storage location"), ("edit", "Home (edit)")] {
+        let world = World::new();
+        world.create();
+        let id = add_location(&world);
+        let draft = location_draft(mode, (mode == "edit").then_some(id), label);
+        lock_with(&world, draft.clone());
+
+        world.open();
+
+        let pending = databases::database_status(&world.session, &world.machine)
+            .unwrap()
+            .pending_changes
+            .unwrap_or_else(|| panic!("{mode}: nothing was kept"));
+        assert_eq!(pending.label, label);
+        assert!(pending.resumable, "{mode}");
+        let resolved = databases::resolve_pending_changes(
+            &world.session,
+            world.session.current_id(),
+            PendingAction::Resume,
+        )
+        .unwrap();
+        assert_eq!(resolved.draft, Some(draft), "{mode}");
+    }
+}
+
+// R2: a firearm with the same id is not the location.
+#[test]
+fn a_location_edit_whose_location_is_gone_can_only_be_discarded() {
+    let world = World::new();
+    world.create();
+    let firearm = world.add_firearm("A1").unwrap();
+    lock_with(&world, location_draft("edit", Some(firearm), "Home (edit)"));
+
+    world.open();
+
+    let pending = databases::database_status(&world.session, &world.machine)
+        .unwrap()
+        .pending_changes
+        .unwrap();
+    assert!(!pending.resumable, "there is no location {firearm}, only a firearm");
+}
+
+// R3.
+#[test]
+fn a_location_draft_is_refused_in_the_modes_only_records_have() {
+    let world = World::new();
+    world.create();
+    let id = add_location(&world);
+
+    for mode in ["dispose", "restore", "coverage"] {
+        let refused = databases::stage_pending_changes(
+            &world.session,
+            world.session.current_id(),
+            Some(location_draft(mode, Some(id), "Home")),
+        )
+        .unwrap_err();
+        assert_eq!(validation_field(refused), "mode", "{mode}");
+    }
+}
+
+// R6.
+#[test]
+fn a_backup_made_at_a_lock_carries_no_location_draft() {
+    let world = World::new();
+    world.create();
+    add_location(&world);
+
+    let outcome = databases::lock_database(
+        &world.session,
+        world.session.current_id(),
+        &world.machine,
+        Some(location_draft("add", None, "New storage location")),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.backup, BackupOutcome::Made);
+    assert_eq!(world.closed_file().0, 1, "the database keeps it");
+    let folder = world.dir.path().join("HoploDex backups");
+    let database_id = peek(&world.path())
+        .query_row("SELECT database_id FROM app_state", [], |row| row.get::<_, String>(0))
+        .unwrap();
+    let listed = backups::list(&folder, &database_id).unwrap();
+    let in_backup: i64 = peek(std::path::Path::new(&listed[0].path))
+        .query_row("SELECT count(*) FROM pending_changes", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(in_backup, 0);
 }

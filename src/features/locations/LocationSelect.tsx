@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Select } from "../../components";
 import type { SelectProps } from "../../components";
 import { useStorageLocations } from "../app/collectionStore";
 import { LocationFormDialog } from "./LocationFormDialog";
+import type { KeptLocationText } from "./LocationFormDialog";
 import { NO_STORAGE_LOCATION } from "./types";
 
 const NONE = "none";
@@ -21,6 +22,8 @@ export type LocationSelectProps = Omit<
   except?: number;
   /** Offer "New storage location…" (029 FR-002). On by default. */
   canAdd?: boolean;
+  /** Set by a form that keeps what is typed in the new location dialog (#491). */
+  newLocation?: KeptLocationText;
 };
 
 /** One storage location, or none, chosen from a list that can add a new one
@@ -32,10 +35,18 @@ export function LocationSelect({
   except,
   canAdd = true,
   label = "Storage location",
+  newLocation,
   ...props
 }: LocationSelectProps) {
   const { locations } = useStorageLocations();
   const [adding, setAdding] = useState(false);
+  // A resumed form reopens the dialog on top of itself. After the mount, so that
+  // the dialog beneath has taken its focus first.
+  useEffect(() => {
+    if (newLocation && (newLocation.name || newLocation.notes)) setAdding(true);
+    // Only as the form opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const options = [
     { value: NONE, label: NO_STORAGE_LOCATION },
     ...locations
@@ -51,6 +62,9 @@ export function LocationSelect({
         // "" is nothing chosen (the placeholder), and keeps the control controlled.
         value={value === undefined ? "" : value === null ? NONE : String(value)}
         onValueChange={(next) => {
+          // In a form, Radix reports "" when the chosen option joins the list in
+          // the same update (#491); nothing here chooses "".
+          if (next === "") return;
           if (next === NEW) setAdding(true);
           else onChange(next === NONE ? null : Number(next));
         }}
@@ -60,6 +74,7 @@ export function LocationSelect({
         <LocationFormDialog
           open={adding}
           onOpenChange={setAdding}
+          kept={newLocation}
           onSaved={(saved) => onChange(saved.id)}
         />
       )}

@@ -46,6 +46,7 @@ import {
   editNotes,
   expect,
   fieldValue,
+  fill,
   goTo,
   invokeCommand,
   isFieldDisabled,
@@ -890,6 +891,68 @@ describe("014 US5 - Change What Is Mounted, and Save It with the Record", () => 
   });
 });
 
+describe("029 US1 - Say Where Each Firearm and Accessory Is Kept", () => {
+  /** Stages the draft now, as the window losing focus does, then locks. */
+  async function lockAndReopen() {
+    await browser.execute(() => window.dispatchEvent(new Event("blur")));
+    await settle();
+    await pressLockShortcut();
+    await waitForChooser();
+    await submitPassphrase(E2E_PASSPHRASE);
+  }
+
+  it("keeps a storage location typed on its own page, and one typed over a new firearm, through a lock (#491)", async () => {
+    await createDatabase({ folder, name: "Places" });
+    await answerPhotoStorage();
+    await goTo("Locations");
+    await clickButton("Add storage location");
+    await dialogTitled("Add storage location");
+    await fill("Name", "Safe room");
+    await fill("Notes", "Behind the stairs");
+    await lockAndReopen();
+
+    await dialogTitled("Unsaved changes to New storage location");
+    await clickButton("Resume editing");
+    await dialogTitled("Add storage location");
+    expect(await $("h1=Storage locations").isExisting()).toBe(true);
+    expect(await fieldValue("Name")).toBe("Safe room");
+    expect(await fieldValue("Notes")).toBe("Behind the stairs");
+    await clickButton("Add storage location");
+    await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 30000 });
+
+    await goTo("Collection");
+    await clickButton("Add firearm");
+    await dialogTitled("Add firearm");
+    await selectOption("Storage location", "New storage location…");
+    await dialogTitled("Add storage location");
+    await fill("Name", "Cabin");
+    await lockAndReopen();
+
+    await dialogTitled("Unsaved changes to New firearm");
+    await clickButton("Resume editing");
+    await dialogTitled("Add storage location");
+    expect(await fieldValue("Name")).toBe("Cabin");
+    await clickButton("Add storage location");
+    // The box itself: its closed list already puts every name in the dialog's text.
+    await browser.waitUntil(
+      async () =>
+        (await browser.execute(() => {
+          const dialogs = document.querySelectorAll('[role="dialog"]');
+          if (dialogs.length !== 1) return "";
+          const label = [...dialogs[0].querySelectorAll("label")].find(
+            (l) => l.textContent?.trim() === "Storage location",
+          );
+          return (label && document.getElementById(label.htmlFor)?.textContent?.trim()) ?? "";
+        })) === "Cabin",
+      { timeout: 30000, timeoutMsg: "the new location was never chosen in the firearm form" },
+    );
+    // The form holds unsaved input, so Cancel asks first.
+    await clickButton("Cancel");
+    await $('[role="alertdialog"]*=Discard changes?').waitForExist({ timeout: 30000 });
+    await clickButton("Discard");
+    await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 30000 });
+  });
+});
 // 032 FR-005, FR-016: a lock while the other database's records are being
 // chosen closes the source and the dialog, and nothing is imported.
 describe("032 US1 - Copy records from another database", () => {

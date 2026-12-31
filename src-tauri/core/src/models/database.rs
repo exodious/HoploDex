@@ -63,6 +63,7 @@ text_enum!(DraftKind {
     Firearm => "firearm",
     Accessory => "accessory",
     Policy => "policy",
+    Location => "location",
 });
 
 text_enum!(DraftMode {

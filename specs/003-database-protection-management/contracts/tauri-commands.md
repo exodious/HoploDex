@@ -216,6 +216,8 @@ type ExistingBackupsOutcome =
 
 _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): `DatabaseStatus` gains `sessionId`, and `PendingSummary` gains `savedByVersion` and `appVersion` (FR-015, FR-016)._
 
+_Amended 2026-12-30: `PendingSummary.kind` and `Draft.kind` also take `"location"`, with mode `"add"` or `"edit"` ([#491](https://github.com/exodious/HoploDex/issues/491))._
+
 ---
 
 ## Commands: choosing, creating and opening (User Stories 1, 2, 5)
