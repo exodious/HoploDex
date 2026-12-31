@@ -1502,6 +1502,16 @@ pub fn apply_open(
     other: &Rc<Connection>,
     choices: &BTreeMap<String, Choice>,
 ) -> Result<()> {
+    apply_open_keeping(conn, other, choices).map(drop)
+}
+
+/// [`apply_open`], returning the keys of the chosen differences it held back
+/// (041 FR-019).
+pub(crate) fn apply_open_keeping(
+    conn: &Connection,
+    other: &Rc<Connection>,
+    choices: &BTreeMap<String, Choice>,
+) -> Result<BTreeSet<String>> {
     let me = state::me(conn)?;
     if let Some(me) = &me {
         require_answered(conn, me)?;
@@ -1519,6 +1529,6 @@ pub fn apply_open(
                 apply::mark_own(conn, me, &item.kind, &item.uid, &item.group)?;
             }
         }
-        Ok(())
+        Ok(kept)
     })
 }

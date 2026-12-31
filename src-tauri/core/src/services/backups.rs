@@ -993,10 +993,12 @@ fn set_aside(machine: &MachineSettings, partial: PathBuf) -> PathBuf {
     partial
 }
 
-/// Removes a stopped backup's file, and says whether it is gone.
+/// Removes a stopped backup's file, and says whether it is gone: not while its
+/// folder isn't there, as on a drive that is unplugged.
 fn remove_stopped(partial: &Path) -> bool {
     remove_partial(partial);
     matches!(fs::symlink_metadata(partial), Err(err) if err.kind() == io::ErrorKind::NotFound)
+        && partial.parent().is_some_and(Path::is_dir)
 }
 
 /// Removes a backup that did not finish, with its journal if it has one.
@@ -1574,6 +1576,21 @@ mod tests {
         let after = MachineSettings::load(config.path()).unwrap();
         assert!(after.stopped_backups().is_empty());
         assert!(after.take_notices().is_empty());
+    }
+
+    /// 003 FR-037: a stopped backup's file on a drive that isn't there is
+    /// still listed, for a later launch to remove.
+    #[test]
+    fn the_sweep_keeps_a_stopped_backup_whose_folder_is_not_there() {
+        let config = tempfile::TempDir::new().unwrap();
+        let folder = tempfile::TempDir::new().unwrap();
+        let machine = MachineSettings::load(config.path()).unwrap();
+        let left = folder.path().join("unplugged").join("A.hoplodex.partial.stopped");
+        machine.add_stopped_backup(&left);
+
+        sweep_unfinished(&machine);
+
+        assert_eq!(machine.stopped_backups(), [left]);
     }
 
     /// 009 FR-012: a chosen folder is absolute, exists and is a directory,

@@ -1860,14 +1860,14 @@ pub mod ops {
                 return Err(err);
             }
             refuse_form(session, id)?;
-            link::apply_open(&open.conn, &conn, &choices)?;
-            // What apply held back (041 FR-019) still differs, so isn't counted.
-            let left = compared_rows(&open.conn, &conn).unwrap_or_default();
+            let kept = link::apply_open_keeping(&open.conn, &conn, &choices)?;
+            // What still differs isn't counted. A listing stopped after the
+            // take is saved leaves what apply held back (041 FR-019).
+            let left = compared_rows(&open.conn, &conn)
+                .map_or(kept, |rows| rows.into_iter().map(|row| row.key).collect());
             Ok(choices
                 .iter()
-                .filter(|(key, choice)| {
-                    **choice == Choice::Theirs && !left.iter().any(|row| &row.key == *key)
-                })
+                .filter(|(key, choice)| **choice == Choice::Theirs && !left.contains(*key))
                 .count())
         });
         held.conn = std::rc::Rc::try_unwrap(conn).ok();
