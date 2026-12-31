@@ -1440,3 +1440,30 @@ fn pages_are_told_once_of_an_apply_a_lock_follows() {
 
     assert_eq!(told(&b), before + 1);
 }
+
+// 042 SC-007: a hash that can't be saved (a full disk) stops nothing that
+// would go ahead without it.
+#[test]
+fn the_last_copy_unlinks_when_a_hash_cannot_be_saved() {
+    let folder = Folder::new();
+    let (a, b) = pair_with_a_photo(&folder);
+    let state = linked::get_link_state(&a.session, a.id()).unwrap();
+    let other = state.copies.iter().find(|c| c.name == "Desk B").expect("A lists Desk B");
+    linked::remove_linked_copy(&a.session, &a.machine, a.id(), &other.id).unwrap();
+    drop(b);
+    a.session
+        .write(a.id(), |conn| {
+            conn.execute_batch(
+                "DELETE FROM content_digest;
+                 CREATE TRIGGER no_room BEFORE INSERT ON content_digest
+                 BEGIN SELECT RAISE(ABORT, 'no room'); END;",
+            )
+            .unwrap();
+            Ok(())
+        })
+        .unwrap();
+
+    linked::unlink_collection(&a.session, &a.machine, a.id(), false).unwrap();
+
+    assert!(!linked::get_link_state(&a.session, a.id()).unwrap().linked);
+}

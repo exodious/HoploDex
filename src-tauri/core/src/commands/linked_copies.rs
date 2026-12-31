@@ -980,8 +980,23 @@ fn defer(mut step: Step) -> Step {
 const HASHES_AT_ONCE: usize = 100;
 
 /// Saves the content hashes still missing (042 SC-007), letting in whatever
-/// waits for the database after each one. A stop keeps those saved.
+/// waits for the database after each one. A stop keeps those saved. A hash
+/// that can't be saved fails nothing here: the send hashes what it needs.
 fn fill_hashes(
+    session: &Session,
+    id: SessionId,
+    guard: &OperationGuard<'_>,
+) -> Result<(), CommandError> {
+    match save_hashes(session, id, guard) {
+        Err(err) if !guard.is_canceled() => {
+            log::warn!("content hashes couldn't be saved: {}", err.code);
+            Ok(())
+        }
+        saved => saved,
+    }
+}
+
+fn save_hashes(
     session: &Session,
     id: SessionId,
     guard: &OperationGuard<'_>,
@@ -1291,9 +1306,7 @@ pub mod ops {
             return Ok((found, names));
         }
         session.let_waiters_in();
-        if let Err(err) = fill_hashes(session, id, guard) {
-            log::warn!("content hashes couldn't be saved: {}", err.code);
-        }
+        fill_hashes(session, id, guard)?;
         session.let_waiters_in();
         session.write_open(id, |open| {
             still()?;
