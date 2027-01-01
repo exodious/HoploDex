@@ -503,6 +503,12 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
                 assert!(expected.tables.insert(table.into(), Vec::new()).is_none(), "{table}");
             }
         }
+        // 042 SC-007: the saved content hashes, none yet. The step's number
+        // may move, so it is matched by its name.
+        step if step.ends_with("_content_digests") => {
+            assert!(actual.tables["content_digest"].is_empty(), "no hash is made by SQL");
+            assert!(expected.tables.insert("content_digest".into(), Vec::new()).is_none());
+        }
         // Three indexes are replaced; no row changes.
         "0009_document_indexes" => {}
         // 026 FR-017: every policy gains the three unscheduled settings,
@@ -899,6 +905,23 @@ fn a_failure_after_the_record_numbers_step_leaves_the_database_as_it_was() {
 
         assert_eq!((schema(&conn), read_tables(&conn)), before, "{}", release.version);
         assert_eq!(migration_names(&conn), applied, "{}: a step row was kept", release.version);
+    }
+}
+
+/// 042 SC-007: a database from an earlier release gains the table of saved
+/// content hashes, empty, to be filled in by a later exchange.
+#[test]
+fn a_stored_release_gains_an_empty_content_hash_table() {
+    let _serial = one_at_a_time();
+    for release in RELEASES {
+        let world = World::new();
+        let path = world.copy_of(release);
+        let id = awaiting_id(&world.open(&path, release).unwrap_err());
+        databases::upgrade_database(&world.session, &world.machine, id, None).unwrap();
+
+        let upgraded = world.open_picture();
+        let hashes = upgraded.tables.get("content_digest");
+        assert_eq!(hashes.map(Vec::len), Some(0), "{}", release.version);
     }
 }
 

@@ -323,6 +323,10 @@ pub(crate) enum SteppedBack {
 
 /// What a [`Session`] holds.
 pub struct SessionInner {
+    /// How many times something has had to wait for the database, and how many
+    /// of those have since got it.
+    arrived: AtomicU64,
+    served: AtomicU64,
     open: Mutex<Option<OpenDatabase>>,
     /// The open database's [`SessionId`], or 0 (`SessionId::NONE`) with
     /// nothing open: set by `install`, cleared by `forget_open` and
@@ -547,6 +551,8 @@ impl Session {
             source_drops: Mutex::new(Vec::new()),
             awaiting_upgrade: Mutex::new(None),
             awaiting_drops: AtomicU64::new(0),
+            arrived: AtomicU64::new(0),
+            served: AtomicU64::new(0),
             upgrading: AtomicU64::new(0),
             screen_locked_in_upgrade: AtomicBool::new(false),
             locks_seen: Mutex::default(),
@@ -885,10 +891,28 @@ impl SessionInner {
             return guard;
         }
         let mut guard = None;
+        // Counted before it is said, for [`Self::let_waiters_in`].
+        self.arrived.fetch_add(1, Ordering::SeqCst);
         self.events().waiting(&mut || {
             guard = Some(self.open.lock().expect("session mutex poisoned"));
+            self.served.fetch_add(1, Ordering::SeqCst);
         });
         guard.expect("`waiting` runs the wait")
+    }
+
+    /// Whether something waits for the open database.
+    pub(crate) fn anyone_waiting(&self) -> bool {
+        self.served.load(Ordering::SeqCst) < self.arrived.load(Ordering::SeqCst)
+    }
+
+    /// Called without the session held, by work done in steps: returns once
+    /// whatever already waits for the database has had it. Releasing the mutex
+    /// alone would let this thread take it straight back.
+    pub(crate) fn let_waiters_in(&self) {
+        let waiting = self.arrived.load(Ordering::SeqCst);
+        while self.served.load(Ordering::SeqCst) < waiting && !self.open.is_poisoned() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
 
     /// The open database, unless an immediate close has begun: from its
@@ -1122,10 +1146,11 @@ impl SessionInner {
         self.write_checked_with(id, collection, true, change)
     }
 
-    /// [`write_open`](Self::write_open) for a trial run that is always rolled
-    /// back (032 `check_import`): the file may be touched while it runs, so it
-    /// is checked first and its fingerprint refreshed after, but the save is
-    /// not recorded as one by this version.
+    /// [`write_open`](Self::write_open) for what is no save of the collection,
+    /// a trial run that is always rolled back (032 `check_import`) or the
+    /// content hashes linked copies keep (042 SC-007): the file may be touched
+    /// while it runs, so it is checked first and its fingerprint refreshed
+    /// after, but the save is not recorded as one by this version.
     pub fn trial_open<T>(
         &self,
         id: SessionId,

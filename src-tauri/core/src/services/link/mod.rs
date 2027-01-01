@@ -18,6 +18,7 @@ pub use read::upgrade_copy;
 mod record;
 mod state;
 mod values;
+pub use values::{Unhashed, save_hash, unhashed};
 mod write;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -803,8 +804,10 @@ fn prepare_copy(
             Ok((r.get(0)?, r.get(1)?))
         }))?;
     within(&conn, true, || {
+        // content_digest: the new copy hashes its own bytes (042 SC-007).
         sql(conn.execute_batch(
-            "DELETE FROM link_change; DELETE FROM link_file; DELETE FROM link_fingerprint;
+            "DELETE FROM content_digest;
+             DELETE FROM link_change; DELETE FROM link_file; DELETE FROM link_fingerprint;
              DELETE FROM link_notice WHERE kind <> 'moved'
                  OR coalesce(answer, '') NOT LIKE 'accept%' AND coalesce(answer, '') NOT LIKE 'own%';
              UPDATE link_notice SET answer = 'accept sent:0', received_at = NULL;

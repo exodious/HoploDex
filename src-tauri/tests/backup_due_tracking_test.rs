@@ -18,6 +18,8 @@ fn is_housekeeping(table: &str) -> bool {
         // 041: what the link between copies keeps. A record change it notes
         // marks a backup due itself, and a backup opens unlinked.
         || table.starts_with("link_")
+        // 042 SC-007: a hash worked out from what a photo or document holds.
+        || table == "content_digest"
         || table == "firearms_fts"
         || table.starts_with("firearms_fts_")
         || table == "accessories_fts"

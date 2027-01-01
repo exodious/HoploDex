@@ -379,8 +379,8 @@ chunk is overwritten, and the exit waits for the removal. See
 the one exchange cycle: read what the other copies wrote (`link::compare`), stop at a
 report that needs an answer, defer the apply while a record form is open (the page's
 `set_record_form_open`; `settle_conflicts` and `apply_other_copy` refuse with
-`OPERATION_IN_PROGRESS` meanwhile) or a comparison with another copy is held, turn conflicts into
-rows for *Settle conflicts* (and a list of the changes that need no choice), otherwise apply,
+`OPERATION_IN_PROGRESS` meanwhile) or a comparison with another copy is held or being applied, turn
+conflicts into rows for *Settle conflicts* (and a list of the changes that need no choice), otherwise apply,
 keep a summary of record labels in memory, one line per record, and write. `check_other_copy`
 refuses a wrong file for *Compare* before its passphrase is asked.
 The apply runs first. Only if it is refused (the error names changes and is no database, disk or
@@ -394,7 +394,19 @@ declined one is neither listed nor counted.
 A write refused with `LINK_TOO_MANY_FILES` (the folder holds more than a scan reads, 042 FR-027)
 shows, in a cycle and in a settle, as the one *too many files* problem. Removing a copy,
 unlinking and giving up on a file go ahead, by names only; tidying and re-keying wait.
-It runs as the operation `Exchange` (making a copy as `MakeLinkedCopy`), which a lock, close or sleep stops
+A cycle holds the session's mutex in steps, not from start to end (042 SC-007): first
+`fill_hashes` saves the content hashes still missing, then reading, applying and writing each
+take it (with `fill_hashes` again before writing, for what just arrived; if it fails, the write
+hashes what is left), and between steps, and after any one hash, whatever already waits for the
+database is served first (`Session::let_waiters_in`, counted in `Session`'s one `lock`, since
+releasing the mutex alone would let the same thread take it back). A stop is asked at the start of
+every step. Where something was saved between reading and applying (the connection's
+`total_changes`), the apply step compares again and applies in that one hold. Saving a hash is no
+save of the collection (`trial_open`). A cycle that applies emits `collection:changed` before the
+applying step lets the database go, so no page edits from the replaced values; `link:status`
+follows at the end. The writes the person asks for fill the hashes the same way
+before their own single hold.
+A cycle runs as the operation `Exchange` (making a copy as `MakeLinkedCopy`), which a lock, close or sleep stops
 (`set_stops_with_session`), and the idle lock ignores; so do the writes the person asks
 for (settle, make a copy, take from another copy, answer, remove, give up, unlink) and a
 comparison, which copies and checks the other file outside the session's lock.

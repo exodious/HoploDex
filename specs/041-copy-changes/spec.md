@@ -178,6 +178,8 @@ Keys are stored as 32 bytes, signatures as 64, identifiers as 32 hex characters 
 
 The fingerprint is a SHA-256 over every exchanged value, in order of kind and identifier, and the content of every photo and document. Row numbers, photo order and created and updated times are left out, so two copies can list photos added on both in a different order.
 
+_Amended 2026-12-30: a photo's and document's content goes in as its saved SHA-256, each copy's own, and a file written without such hashes isn't compared ([issue #451](https://github.com/exodious/HoploDex/issues/451)); see [database](../../docs/architecture/database.md)._
+
 ### The four variants
 
 | | Changes file | Carrying new keys (FR-038) | Re-issue of `N` (FR-031) | Key supplement (FR-040) |

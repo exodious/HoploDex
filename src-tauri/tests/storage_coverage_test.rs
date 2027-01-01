@@ -18,16 +18,19 @@ use hoplodex_lib::services::valuation::{ValueSummary, get_value_summary_as_of};
 use support::{TestDb, date, firearm, policy};
 
 const TODAY: &str = "2026-06-15";
+/// The listing and the deletion impact read the real clock, so a policy they
+/// must find in force ends far beyond it.
+const FAR_END: &str = "2999-12-31";
 
 fn place(db: &TestDb, name: &str) -> i64 {
     let input = StorageLocationInput { name: name.into(), notes: None };
     location_ops::create_storage_location(&db.conn, &input).unwrap().id
 }
 
-/// An unscheduled policy for the whole of 2026, limit `limit` in all and per
+/// An unscheduled policy in force from 2026 on, limit `limit` in all and per
 /// record, applying at `places` or, with none, at every location.
 fn unscheduled(db: &TestDb, name: &str, limit: i64, places: &[i64]) -> i64 {
-    unscheduled_during(db, name, "2026-01-01", "2026-12-31", limit, places)
+    unscheduled_during(db, name, "2026-01-01", FAR_END, limit, places)
 }
 
 fn unscheduled_during(
@@ -170,7 +173,7 @@ fn location_makes_no_difference_to_scheduled_coverage() {
     let home = place(&db, "Home");
     unscheduled(&db, "Home cover", 50_000, &[home]);
     let rider =
-        insurance_ops::create_policy(&db.conn, &policy("Rider", "2026-01-01", "2026-12-31", None))
+        insurance_ops::create_policy(&db.conn, &policy("Rider", "2026-01-01", FAR_END, None))
             .unwrap()
             .id;
     for at in [None, Some(home)] {
@@ -210,7 +213,7 @@ fn a_policy_with_no_choice_recorded_says_so_and_is_worked_out_as_every_location(
     db.conn.execute("UPDATE insurance_policies SET limit_per_record = 50000", []).unwrap();
 
     // Choosing "every location" puts every record back to what it showed before.
-    let mut input = policy("Old blanket", "2026-01-01", "2026-12-31", Some(50_000));
+    let mut input = policy("Old blanket", "2026-01-01", FAR_END, Some(50_000));
     input.covers_every_storage_location = Some(true);
     insurance_ops::update_policy(&db.conn, id, &input).unwrap();
     assert_eq!(warning(&db, here), InsuranceWarning::None);
@@ -223,7 +226,7 @@ fn a_policy_with_no_choice_recorded_says_so_and_is_worked_out_as_every_location(
 fn two_policies_cannot_cover_a_location_over_the_same_days_and_the_refusal_names_both() {
     let db = TestDb::new();
     let (home, cabin) = (place(&db, "Home"), place(&db, "Cabin"));
-    unscheduled(&db, "Home cover", 50_000, &[home]);
+    unscheduled_during(&db, "Home cover", "2026-01-01", "2026-12-31", 50_000, &[home]);
 
     let same =
         try_unscheduled(&db, "Again", "2026-06-01", "2026-09-01", 1_000, &[home]).unwrap_err();
@@ -352,7 +355,7 @@ fn deleting_a_policy_says_which_scheduled_records_fall_to_other_coverage() {
     let db = TestDb::new();
     let (home, cabin) = (place(&db, "Home"), place(&db, "Cabin"));
     let rider =
-        insurance_ops::create_policy(&db.conn, &policy("Rider", "2026-01-01", "2026-12-31", None))
+        insurance_ops::create_policy(&db.conn, &policy("Rider", "2026-01-01", FAR_END, None))
             .unwrap()
             .id;
     unscheduled(&db, "Home cover", 50_000, &[home]);

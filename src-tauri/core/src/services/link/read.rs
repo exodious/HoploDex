@@ -181,12 +181,31 @@ fn open_payload(
     if let Err(why) = folder::extract_database(found, &file.0)? {
         return Ok(Err(why));
     }
-    let inner = match open_database(&file.0, &raw_passphrase(key))? {
+    let passphrase = raw_passphrase(key);
+    // Asked before the upgrade below adds the table: a file written without
+    // saved hashes made its match value another way, so it isn't compared
+    // (042 SC-007). Its changes apply as any file's.
+    // A file that can't be read is told apart by the open below.
+    let hashless = db::key_copy(&file.0, &passphrase)
+        .and_then(|conn| {
+            conn.query_row(
+                "SELECT NOT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'content_digest')",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .unwrap_or(false);
+    let inner = match open_database(&file.0, &passphrase)? {
         Ok(inner) => inner,
         Err(why) => return Ok(Err(why)),
     };
     match read_payload(file, inner) {
-        Ok(payload) => Ok(Ok(payload)),
+        Ok(mut payload) => {
+            if hashless {
+                payload.fingerprint = None;
+            }
+            Ok(Ok(payload))
+        }
         Err(err) if err.code == CommandError::DATABASE_UNAVAILABLE || err.code == "DISK_FULL" => {
             Err(err)
         }

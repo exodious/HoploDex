@@ -96,6 +96,13 @@ or in the upgrade's transaction when it needs one. `create_exchange` makes the e
 database inside a changes file, keyed with that file's own random key and
 without an open marker.
 
+Step `0018_content_digests` adds `content_digest`, the SHA-256 of each photo's
+and document's content, keyed by its `uid` (042 SC-007). SQL can't make a hash,
+so it starts empty; linked copies fill it, each copy from its own stored bytes,
+and a changes file's stays empty. Triggers drop a hash when its photo or document
+is deleted or its bytes change. It is a table of its own because a column after
+the bytes would be read through them.
+
 A record's number is never given to a later record (#406, step
 `0014_record_numbers`): `firearms`, `accessories`, `insurance_policies` and
 `storage_locations` are `INTEGER PRIMARY KEY AUTOINCREMENT`, so a command that

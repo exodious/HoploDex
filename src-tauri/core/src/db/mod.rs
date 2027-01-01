@@ -47,6 +47,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     ("0015_linked_copies", include_str!("migrations/0015_linked_copies.sql")),
     ("0016_remove_lock_settings", include_str!("migrations/0016_remove_lock_settings.sql")),
     ("0017_pending_changes_location", include_str!("migrations/0017_pending_changes_location.sql")),
+    ("0018_content_digests", include_str!("migrations/0018_content_digests.sql")),
 ];
 
 /// The cipher page size, which is also the size of the page-1 probe

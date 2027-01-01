@@ -262,6 +262,7 @@ When *Linked copies* reports that copies no longer match, the person can choose 
 - **SC-007**: At 10,000 firearms and 10,000 accessories, an exchange never blocks the page, and a settle, a summary and the folder check stay within the project's budgets (actions within 1 second).
   _Amended 2026-12-24: measured at this size for the desktop layer ([issue #451](https://github.com/exodious/HoploDex/issues/451)), each figure the middle of three, in a release build in a Linux dev container on an 8-CPU virtual machine with nothing else running on it; the collections of the two desktop tests carry a 200 KB photo per firearm and 1,000 documents of 100 KB, while the summary test uses 10,000 firearms and 10,000 accessories with no photos or documents, because naming a record reads none. **Settling 10 conflicts misses: 6.97 s on the original copy, 6.96 s on the second. A page's wait during an exchange of 1,000 changed records misses: 7.87 s on each copy.** The others are within 1 s: the status read (0.18 ms), the summary of 1,000 changed records (3.6 ms) and the changes folder check (0.95 ms)._
   _Amended 2026-12-24: a page may wait while an exchange runs, but for no more than 1 second, the limit for moving between pages ([issue #451](https://github.com/exodious/HoploDex/issues/451))._
+  _Amended 2026-12-30: the match check compares saved content hashes and an exchange lets pages in between its steps ([issue #451](https://github.com/exodious/HoploDex/issues/451)); how in [commands and session](../../docs/architecture/commands-and-session.md). Both misses are now within 1 s, measured the same way: settling 10 conflicts 0.60 s on the original copy and 0.59 s on the second, the longest page wait 0.74 s on each._
 - **SC-008**: A summary's record names appear in no database, file or log.
 - **SC-009**: Each step of the compare flow shows no more than about 40 words of explanation plus its controls, and a person who has never seen it reaches the end without leaving the dialog (an E2E journey and the text length are tested).
 
@@ -271,6 +272,7 @@ When *Linked copies* reports that copies no longer match, the person can choose 
 
 - The core of spec 041 is used as merged, except for the two small changes the owner approved (questions 1 and 2, FR-008 and FR-009), each recorded in 041 as a one-line amendment.
 - No new database migration: the exchange folder lives in the computer's own settings and the summary lives in memory.
+  _Amended 2026-12-30: the core also changed for SC-007, adding saved content hashes and the step `0018_content_digests` ([issue #451](https://github.com/exodious/HoploDex/issues/451)); see [database](../../docs/architecture/database.md)._
 - A quiet stretch is 5 minutes after the last saved change (decision 2a).
 - The folder is looked at for new files about once a minute while a linked copy is open; the interval is the owner's answer to question 3.
 - Sleep and shutdown write nothing, since their close does no slow work; the next quiet stretch, lock, close or open sends (question 6).
