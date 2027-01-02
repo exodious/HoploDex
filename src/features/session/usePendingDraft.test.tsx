@@ -12,7 +12,13 @@ import type { CollectionState } from "../app/collectionStore";
 import type { InsurancePolicy } from "../insurance/types";
 import { SessionScopeContext, createSessionScope } from "./sessionScope";
 import type { SessionScope } from "./sessionScope";
-import { STAGE_DELAY_MS, currentDraft, flushPendingDraft, getDirtyForm } from "./usePendingDraft";
+import {
+  STAGE_DELAY_MS,
+  currentDraft,
+  flushPendingDraft,
+  getDirtyForm,
+  useDirtyForm,
+} from "./usePendingDraft";
 
 // Staging and resuming are the session scope's (008
 // research.md §4, §6; 008 tasks.md T030, T037): each form stages through the
@@ -382,6 +388,61 @@ describe("usePendingDraft: the close question with a storage location on top (00
     await user.click(await screen.findByRole("option", { name: "New storage location…" }));
     const dialog = await screen.findByRole("dialog", { name: "Add storage location" });
     await user.type(within(dialog).getByLabelText(/^Name/), "Safe room");
+
+    expect(getDirtyForm()?.label).toBe(label);
+  });
+});
+
+// #496: kept changes are filed under a label of at most 200 characters, which
+// the backend counts as characters, not UTF-16 units.
+describe("usePendingDraft: a long label (003 FR-039)", () => {
+  function KeptForm({ label }: { label: string }) {
+    useDirtyForm({
+      label,
+      isDirty: true,
+      submit: async () => true,
+      draft: { formVersion: 1, kind: "firearm", mode: "edit", targetId: 7, values: {} },
+    });
+    return null;
+  }
+
+  /** The labels a lock gets: the one staged for the backend's own locks, and
+   * the one "Lock now" sends. */
+  function keptLabels(label: string) {
+    render(inScope(createSessionScope(1), <KeptForm label={label} />));
+    flushPendingDraft();
+    return [...staged().map((draft) => draft?.label), currentDraft()?.label];
+  }
+
+  const a = (n: number) => "a".repeat(n);
+  const owl = (n: number) => "\u{1F989}".repeat(n);
+
+  it.each([
+    ["keeps the (edit) ending", `${a(250)} (edit)`, `${a(192)}\u2026 (edit)`],
+    ["keeps the (disposal) ending", `${a(250)} (disposal)`, `${a(188)}\u2026 (disposal)`],
+    ["cuts one character over", `${a(194)} (edit)`, `${a(192)}\u2026 (edit)`],
+    ["doesn't split an emoji", `${owl(250)} (edit)`, `${owl(192)}\u2026 (edit)`],
+    [
+      "keeps only the last bracket as the ending",
+      `Rifle (spare) ${a(250)} (edit)`,
+      `Rifle (spare) ${a(178)}\u2026 (edit)`,
+    ],
+  ])("shortens it and %s", (_name, label, kept) => {
+    expect(keptLabels(label)).toEqual([kept, kept]);
+  });
+
+  it.each([
+    ["characters", `${a(193)} (edit)`],
+    ["emoji", `${owl(193)} (edit)`],
+  ])("leaves a label of 200 %s as it is", (_name, label) => {
+    expect([...label]).toHaveLength(200);
+    expect(keptLabels(label)).toEqual([label, label]);
+  });
+
+  it("still asks about the whole name at a close or quit", () => {
+    const label = `${a(250)} (edit)`;
+
+    render(inScope(createSessionScope(1), <KeptForm label={label} />));
 
     expect(getDirtyForm()?.label).toBe(label);
   });

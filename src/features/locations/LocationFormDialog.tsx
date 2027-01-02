@@ -16,16 +16,6 @@ import type { DraftTarget } from "../session/usePendingDraft";
  * its values change shape, so older drafts are only discarded. */
 export const FORM_VERSION = 1;
 
-/** The most characters a kept draft's label may have (003 data-model.md). */
-const MAX_LABEL_CHARS = 200;
-
-function editLabel(name: string): string {
-  const suffix = " (edit)";
-  const chars = [...name];
-  const room = MAX_LABEL_CHARS - suffix.length;
-  return (chars.length > room ? `${chars.slice(0, room - 1).join("")}…` : name) + suffix;
-}
-
 /** What is typed in the dialog when it is opened on top of a form: that form
  * keeps it in its own draft (#491). */
 export interface KeptLocationText {
@@ -139,7 +129,7 @@ function LocationForm({
   // Closing or quitting asks about unsaved input first (003 FR-010), and a
   // lock keeps it (003 FR-039).
   useDirtyForm({
-    label: location ? editLabel(location.name) : "New storage location",
+    label: location ? `${location.name} (edit)` : "New storage location",
     isDirty,
     submit: save,
     draft: { ...target, values: { name, notes } },
