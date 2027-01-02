@@ -58,8 +58,21 @@ const registered: Registration[] = [];
 /** How long after the last edit a draft is staged (003 research.md §16). */
 export const STAGE_DELAY_MS = 250;
 
+/** The most characters a kept draft's label may have (003 data-model.md). */
+const MAX_LABEL_CHARS = 200;
+
+/** `label` cut to fit a kept draft, before the bracket it ends with, such as
+ * " (edit)". */
+function keptLabel(label: string): string {
+  const chars = [...label];
+  if (chars.length <= MAX_LABEL_CHARS) return label;
+  const at = label.lastIndexOf(" (");
+  const ending = at < 0 ? "" : label.slice(at);
+  return `${chars.slice(0, MAX_LABEL_CHARS - ending.length - 1).join("")}\u2026${ending}`;
+}
+
 function draftOf({ label, draft }: RegisteredForm): Draft {
-  return { ...draft, label };
+  return { ...draft, label: keptLabel(label) };
 }
 
 // --- Staging ------------------------------------------------------------------
