@@ -999,3 +999,91 @@ fn a_backup_made_at_a_lock_carries_no_location_draft() {
         .unwrap();
     assert_eq!(in_backup, 0);
 }
+
+// --- Bulk edit (#496) ---------------------------------------------------------
+
+/// A bulk edit's kept input, as the dialog stages it: no single target. Built
+/// from JSON, as it arrives over IPC.
+fn bulk_draft(mode: &str, ids: &[i64]) -> Draft {
+    serde_json::from_value(json!({
+        "formVersion": 1,
+        "kind": "bulkEdit",
+        "mode": mode,
+        "targetId": null,
+        "label": "2 firearms (edit)",
+        "values": {
+            "firearmIds": ids,
+            "accessoryIds": [],
+            "ticked": ["finish"],
+            "values": { "finish": "half typed, with “quotes” é" },
+        },
+    }))
+    .expect("a bulk edit draft")
+}
+
+#[test]
+fn a_bulk_edit_draft_is_kept_by_a_lock_and_resumed_with_its_values_and_ids() {
+    let world = World::new();
+    world.create();
+    let ids = [world.add_firearm("B1").unwrap(), world.add_firearm("B2").unwrap()];
+    let draft = bulk_draft("edit", &ids);
+    lock_with(&world, draft.clone());
+    assert_eq!(world.closed_file().0, 1, "the lock kept it");
+
+    world.open();
+    let resolved = databases::resolve_pending_changes(
+        &world.session,
+        world.session.current_id(),
+        PendingAction::Resume,
+    )
+    .unwrap();
+
+    assert_eq!(resolved.draft, Some(draft));
+}
+
+#[test]
+fn a_bulk_edit_draft_in_dispose_restore_or_coverage_mode_is_refused() {
+    let world = World::new();
+    world.create();
+    let id = world.add_firearm("B1").unwrap();
+    let stage = |mode: &str| {
+        databases::stage_pending_changes(
+            &world.session,
+            world.session.current_id(),
+            Some(bulk_draft(mode, &[id])),
+        )
+    };
+    stage("edit").expect("an edit is kept");
+
+    for mode in ["dispose", "restore", "coverage"] {
+        assert_eq!(validation_field(stage(mode).unwrap_err()), "mode", "{mode}");
+    }
+}
+
+#[test]
+fn a_backup_made_at_a_lock_carries_no_bulk_edit_draft() {
+    let world = World::new();
+    world.create();
+    let id = world.add_firearm("B1").unwrap();
+
+    let outcome = databases::lock_database(
+        &world.session,
+        world.session.current_id(),
+        &world.machine,
+        Some(bulk_draft("edit", &[id])),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.backup, BackupOutcome::Made);
+    assert_eq!(world.closed_file().0, 1, "the database keeps it");
+    let folder = world.dir.path().join("HoploDex backups");
+    let database = peek(&world.path())
+        .query_row("SELECT database_id FROM app_state", [], |row| row.get::<_, String>(0))
+        .unwrap();
+    let listed = backups::list(&folder, &database).unwrap();
+    assert_eq!(listed.len(), 1);
+    let in_backup: i64 = peek(std::path::Path::new(&listed[0].path))
+        .query_row("SELECT count(*) FROM pending_changes", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(in_backup, 0);
+}
