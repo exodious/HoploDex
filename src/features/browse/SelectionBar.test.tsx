@@ -502,11 +502,17 @@ describe("SelectionBar resumed bulk edit (035, #496)", { timeout: 60_000 }, () =
     DEFAULT_SCOPE.resumeFailed = failed;
   }
 
+  /** A record the draft doesn't name: it must stay unselected. */
+  const other: RecordRef = { kind: "firearm", id: 4 };
+
   /** The collection's records, all of them loaded, whatever the list shows. */
   const collection = {
     loaded: true,
     firearmsById: new Map(
-      [rifle, pistol].map((r) => [r.id, { id: r.id, firearmTypeName: "Rifle" }]),
+      [rifle, pistol, sold, other].map((r) => [
+        r.id,
+        { id: r.id, firearmTypeName: "Rifle", status: r === sold ? "disposed" : "active" },
+      ]),
     ),
     accessoriesById: new Map(),
     firearmTypes: { types: [] },
@@ -542,7 +548,7 @@ describe("SelectionBar resumed bulk edit (035, #496)", { timeout: 60_000 }, () =
 
   it("selects the draft's records and opens the dialog filled in", async () => {
     resume([1, 2]);
-    render(<Live rows={[rifle, pistol]} />);
+    render(<Live rows={[rifle, pistol, other]} />);
 
     const dialog = await screen.findByRole("dialog", { name: "Edit 2 firearms" });
     expect(within(dialog).getByRole("textbox", { name: "Finish" })).toHaveValue("Blued");
@@ -554,7 +560,17 @@ describe("SelectionBar resumed bulk edit (035, #496)", { timeout: 60_000 }, () =
 
   it("leaves out a record removed meanwhile", async () => {
     resume([1, 2, 99]);
-    render(<Live rows={[rifle, pistol]} />);
+    render(<Live rows={[rifle, pistol, other]} />);
+
+    await screen.findByRole("dialog", { name: "Edit 2 firearms" });
+    await previewed();
+    expect(barText()).toHaveTextContent("2 selected");
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it("opens with the others when a selected record is disposed, which the list hides", async () => {
+    resume([1, 2, sold.id]);
+    render(<Live rows={[rifle, pistol, other]} />);
 
     await screen.findByRole("dialog", { name: "Edit 2 firearms" });
     await previewed();
@@ -564,7 +580,7 @@ describe("SelectionBar resumed bulk edit (035, #496)", { timeout: 60_000 }, () =
 
   it("reports the resume as failed, keeping the changes, when no record is left", async () => {
     resume([98, 99]);
-    render(<Live rows={[rifle, pistol]} />);
+    render(<Live rows={[rifle, pistol, other]} />);
 
     await waitFor(() => expect(failed).toHaveBeenCalled());
     expect(opened).not.toHaveBeenCalled();
@@ -578,7 +594,7 @@ describe("SelectionBar resumed bulk edit (035, #496)", { timeout: 60_000 }, () =
     expect(failed).not.toHaveBeenCalled();
     expect(opened).not.toHaveBeenCalled();
 
-    rerender(<Live rows={[rifle, pistol]} />);
+    rerender(<Live rows={[rifle, pistol, other]} />);
 
     await screen.findByRole("dialog", { name: "Edit 2 firearms" });
     await previewed();

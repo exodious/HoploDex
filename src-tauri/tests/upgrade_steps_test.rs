@@ -1218,4 +1218,10 @@ fn the_bulk_edit_step_keeps_the_kept_changes_and_accepts_a_bulk_edit() {
         [],
     )
     .expect("a bulk edit draft is accepted");
+    conn.execute(
+        "INSERT INTO pending_changes (id, kind, mode, label, form_version, values_json, saved_at)
+         VALUES (2, 'bulkEdit', 'edit', 'Second', 1, '{}', '2026-09-25T12:00:00Z')",
+        [],
+    )
+    .expect_err("the rebuilt table still holds one set of changes only");
 }

@@ -1042,7 +1042,7 @@ fn a_bulk_edit_draft_is_kept_by_a_lock_and_resumed_with_its_values_and_ids() {
 }
 
 #[test]
-fn a_bulk_edit_draft_in_dispose_restore_or_coverage_mode_is_refused() {
+fn a_bulk_edit_draft_in_any_mode_but_edit_is_refused() {
     let world = World::new();
     world.create();
     let id = world.add_firearm("B1").unwrap();
@@ -1055,7 +1055,7 @@ fn a_bulk_edit_draft_in_dispose_restore_or_coverage_mode_is_refused() {
     };
     stage("edit").expect("an edit is kept");
 
-    for mode in ["dispose", "restore", "coverage"] {
+    for mode in ["add", "dispose", "restore", "coverage"] {
         assert_eq!(validation_field(stage(mode).unwrap_err()), "mode", "{mode}");
     }
 }
