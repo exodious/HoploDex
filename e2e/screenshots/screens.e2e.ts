@@ -605,7 +605,7 @@ for (const theme of ["Light", "Dark"] as const) {
       await shot(`05d-edit-firearm-origin-revealed-${suffix}`);
       await closeDialog();
 
-      await openDialog((await $("button=Change").isExisting()) ? "Change" : "Assign");
+      await openDialog((await $("button=Edit coverage").isExisting()) ? "Edit coverage" : "Assign");
       await shot(`06-coverage-${suffix}`);
       await closeDialog();
 
