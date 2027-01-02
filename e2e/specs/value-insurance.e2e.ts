@@ -116,7 +116,7 @@ async function addFirearmWithValue(opts: {
 /** Schedules the open record's firearm on a policy, or (with `null`) leaves it
  * unscheduled, from the record's Insurance panel. */
 async function assignCoverage(opts: { policyName: string | null; amountDollars?: string }) {
-  await clickButton((await $("button=Change").isExisting()) ? "Change" : "Assign");
+  await clickButton((await $("button=Edit coverage").isExisting()) ? "Edit coverage" : "Assign");
   await selectOption("Policy", opts.policyName ?? "Not scheduled");
   if (opts.amountDollars) await fill("Scheduled amount", opts.amountDollars);
   await clickButton("Save coverage");
@@ -310,7 +310,7 @@ describe("014 US3 - Save Only When There Is Something to Save", () => {
   // The firearm the journey above scheduled at $600.
   it("enables Save coverage only while the amount differs, and Enter saves nothing without a change (014 US3-1 to US3-4, US3-7)", async () => {
     await openCoverage("InsE2EGlock 19");
-    await clickButton("Change");
+    await clickButton("Edit coverage");
     await $('[role="dialog"]').waitForExist();
     const save = await $('[role="dialog"] button[type="submit"]');
     expect(await save.getAttribute("aria-disabled")).toBe("true");

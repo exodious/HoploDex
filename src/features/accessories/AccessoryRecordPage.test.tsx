@@ -15,6 +15,7 @@ import { AccessoryRecordPage } from "./AccessoryRecordPage";
 import type { AccessoryDetail } from "./types";
 import type { RecordLabel } from "../mounts/types";
 import { render } from "../../test/sessionScope";
+import type { InsurancePolicy } from "../insurance/types";
 import {
   observedTargets,
   scrollAnchorTo,
@@ -855,5 +856,43 @@ describe("AccessoryRecordPage storage location (029 FR-004)", () => {
     renderWith({ ...optic, storageLocationId: null });
     const row = (await screen.findByText("Storage location", { selector: "dt" })).parentElement!;
     expect(row).toHaveTextContent("No storage location");
+  });
+});
+
+// #495
+describe("AccessoryRecordPage coverage button", () => {
+  const policy = {
+    id: 7,
+    name: "Vault Schedule",
+    insuranceCompany: "Acme Mutual",
+    effectiveStartDate: "2025-01-01",
+    effectiveEndDate: "2099-01-01",
+  } as InsurancePolicy;
+
+  it("reads Edit coverage on a scheduled accessory and opens the coverage dialog", async () => {
+    const user = userEvent.setup();
+    getAccessory.mockResolvedValue({
+      ...optic,
+      insurancePolicyId: 7,
+      scheduledCoverageAmount: 1000,
+    });
+    render(
+      <CollectionContext.Provider
+        value={{ ...collection, policies: [policy], policiesById: new Map([[7, policy]]) }}
+      >
+        <AccessoryRecordPage id={3} />
+      </CollectionContext.Provider>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Edit coverage" }));
+
+    expect(await screen.findByRole("dialog", { name: "Insurance coverage" })).toBeInTheDocument();
+  });
+
+  it("reads Assign on an unscheduled accessory", async () => {
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: "Assign" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit coverage" })).toBeNull();
   });
 });

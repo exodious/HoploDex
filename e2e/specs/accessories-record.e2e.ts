@@ -143,7 +143,7 @@ describe("006 US1 - Record an Accessory (was us12-accessories-record)", () => {
 
     // Edit it: a lower value, which the $300 schedule now covers.
     await realClick("#record-name");
-    await tabToControl("Edit");
+    await shiftTabToControl("Edit");
     await realKey("Return");
     await $('[role="dialog"]').waitForDisplayed({ timeout: 5000 });
     await tabTo("Estimated value");
