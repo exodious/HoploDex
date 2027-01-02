@@ -787,11 +787,13 @@ describe("Resumed accessory pending changes open where their form is (006 FR-027
   function resume(draft: Omit<Draft, "formVersion" | "label">, label = `${OPTIC} (edit)`) {
     setResumedDraft({
       formVersion:
-        draft.mode === "dispose"
-          ? DISPOSE_FORM_VERSION
-          : draft.mode === "add" || draft.mode === "edit"
-            ? ACCESSORY_FORM_VERSION
-            : 1,
+        draft.kind === ("bulkEdit" as Draft["kind"])
+          ? 1
+          : draft.mode === "dispose"
+            ? DISPOSE_FORM_VERSION
+            : draft.mode === "add" || draft.mode === "edit"
+              ? ACCESSORY_FORM_VERSION
+              : 1,
       label,
       ...draft,
     });
