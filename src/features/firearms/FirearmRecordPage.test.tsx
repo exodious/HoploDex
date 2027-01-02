@@ -24,6 +24,7 @@ import {
   ACCESSORY_KINDS,
 } from "../../test/collectionFixtures";
 import { render } from "../../test/sessionScope";
+import type { InsurancePolicy } from "../insurance/types";
 
 const getFirearm = vi.fn();
 
@@ -1186,5 +1187,49 @@ describe("FirearmRecordPage storage location (029 FR-004)", () => {
     renderWith({ ...firearm, storageLocationId: null });
     const cell = (await screen.findByText("Storage location")).closest(".hd-titleblock__cell")!;
     expect(cell).toHaveTextContent("No storage location");
+  });
+});
+
+// #495
+describe("FirearmRecordPage coverage button", () => {
+  const policy = {
+    id: 7,
+    name: "Vault Schedule",
+    insuranceCompany: "Acme Mutual",
+    effectiveStartDate: "2025-01-01",
+    effectiveEndDate: "2099-01-01",
+  } as InsurancePolicy;
+
+  beforeEach(() => {
+    getFirearm.mockReset();
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  it("reads Edit coverage on a scheduled firearm and opens the coverage dialog", async () => {
+    const user = userEvent.setup();
+    getFirearm.mockResolvedValue({
+      ...firearm,
+      insurancePolicyId: 7,
+      scheduledCoverageAmount: 1250,
+    });
+    render(
+      <CollectionContext.Provider
+        value={{ ...collection, policies: [policy], policiesById: new Map([[7, policy]]) }}
+      >
+        <FirearmRecordPage id={1} />
+      </CollectionContext.Provider>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Edit coverage" }));
+
+    expect(await screen.findByRole("dialog", { name: "Insurance coverage" })).toBeInTheDocument();
+  });
+
+  it("reads Assign on an unscheduled firearm", async () => {
+    getFirearm.mockResolvedValue(firearm);
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: "Assign" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit coverage" })).toBeNull();
   });
 });
