@@ -557,3 +557,31 @@ fn opened_and_discard_record_this_version_and_resume_and_not_opened_do_not() {
     world.resolve(PendingAction::Discard).unwrap();
     assert_eq!(world.saved_version().as_deref(), Some(APP_VERSION), "discard deletes the row");
 }
+
+/// A row the table's CHECK would refuse, as a database without it could hold.
+#[test]
+fn a_kept_bulk_edit_with_a_target_is_not_resumable() {
+    let world = World::new();
+    let firearm = world.create();
+
+    let summary = world
+        .session
+        .write(world.id(), |conn| {
+            conn.execute_batch("PRAGMA ignore_check_constraints = ON")
+                .map_err(CommandError::from_db)?;
+            conn.execute(
+                "INSERT INTO pending_changes
+                     (id, kind, mode, target_id, label, form_version, values_json, saved_at)
+                 VALUES (1, 'bulkEdit', 'edit', ?1, 'x', 1, '{}', '2027-01-02T00:00:00Z')",
+                [firearm],
+            )
+            .map_err(CommandError::from_db)?;
+            conn.execute_batch("PRAGMA ignore_check_constraints = OFF")
+                .map_err(CommandError::from_db)?;
+            hoplodex_lib::session::pending::summary(conn)
+        })
+        .unwrap()
+        .unwrap();
+
+    assert!(!summary.resumable);
+}

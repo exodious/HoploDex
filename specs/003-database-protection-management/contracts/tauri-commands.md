@@ -218,6 +218,8 @@ _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): `
 
 _Amended 2026-12-30: `PendingSummary.kind` and `Draft.kind` also take `"location"`, with mode `"add"` or `"edit"` ([#491](https://github.com/exodious/HoploDex/issues/491))._
 
+_Amended 2027-01-02: `PendingSummary.kind` and `Draft.kind` also take `"bulkEdit"`, with mode `"edit"` and `targetId` `null` ([#496](https://github.com/exodious/HoploDex/issues/496))._
+
 ---
 
 ## Commands: choosing, creating and opening (User Stories 1, 2, 5)

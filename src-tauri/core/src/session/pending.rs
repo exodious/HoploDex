@@ -139,23 +139,23 @@ pub fn summary(conn: &Connection) -> Result<Option<PendingSummary>, CommandError
         .optional()
         .map_err(CommandError::from_db)?;
     let Some((kind, mode, target_id, label, saved_at, form_version)) = row else { return Ok(None) };
-    let resumable = match target_id {
-        None => true,
-        Some(id) => {
-            let table = match kind {
-                DraftKind::Firearm => "firearms",
-                DraftKind::Accessory => "accessories",
-                DraftKind::Policy => "insurance_policies",
-                DraftKind::Location => "storage_locations",
-                DraftKind::BulkEdit => unreachable!("the table's CHECK allows it no target"),
-            };
-            conn.query_row(
+    let table = match kind {
+        DraftKind::Firearm => Some("firearms"),
+        DraftKind::Accessory => Some("accessories"),
+        DraftKind::Policy => Some("insurance_policies"),
+        DraftKind::Location => Some("storage_locations"),
+        DraftKind::BulkEdit => None,
+    };
+    let resumable = match (target_id, table) {
+        (None, _) => true,
+        (Some(_), None) => false,
+        (Some(id), Some(table)) => conn
+            .query_row(
                 &format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE id = ?1)"),
                 [id],
                 |row| row.get(0),
             )
-            .map_err(CommandError::from_db)?
-        }
+            .map_err(CommandError::from_db)?,
     };
     let saved_by_version = conn
         .query_row("SELECT last_saved_version FROM app_state", [], |row| row.get(0))

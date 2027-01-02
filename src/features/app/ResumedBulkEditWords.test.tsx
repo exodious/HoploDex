@@ -94,42 +94,52 @@ describe("The words for a resumed bulk edit that can't be opened (035, #496)", (
       OTHER,
     ],
     ["the collection couldn't be loaded", { ...empty, error: "No." }, OTHER],
-  ])("when %s", async (_why, collection, words) => {
-    const summary = {
-      formVersion: 1,
-      kind: "bulkEdit",
-      mode: "edit",
-      targetId: null,
-      label: "2 firearms (edit)",
-      savedAt: "2026-09-25T12:30:05Z",
-      resumable: true,
-      savedByVersion: "1.3.0",
-      appVersion: "1.3.0",
-    } as PendingSummary;
-    const draft = {
-      formVersion: 1,
-      kind: "bulkEdit",
-      mode: "edit",
-      targetId: null,
-      label: summary.label,
-      values: { firearmIds: [1, 2], accessoryIds: [], ticked: ["make"], values: { make: "x" } },
-    } as Draft;
-    vi.mocked(sessionService.getDatabaseStatus).mockResolvedValue(status(summary));
-    vi.mocked(sessionService.resolvePendingChanges).mockImplementation(async (_scope, action) =>
-      action === "resume" ? { draft } : { pending: summary },
-    );
-    const user = userEvent.setup();
-    render(
-      <SessionProvider>
-        <CollectionContext.Provider value={collection}>
-          <AppShell />
-        </CollectionContext.Provider>
-      </SessionProvider>,
-    );
-    const prompt = await screen.findByRole("dialog", { name: `Unsaved changes to ${summary.label}` });
-    await user.click(within(prompt).getByRole("button", { name: "Resume editing" }));
+    ["the kept values are null", empty, NONE_LEFT, null],
+  ] as [string, CollectionState, string, null?][])(
+    "when %s",
+    async (_why, collection, words, kept) => {
+      const summary = {
+        formVersion: 1,
+        kind: "bulkEdit",
+        mode: "edit",
+        targetId: null,
+        label: "2 firearms (edit)",
+        savedAt: "2026-09-25T12:30:05Z",
+        resumable: true,
+        savedByVersion: "1.3.0",
+        appVersion: "1.3.0",
+      } as PendingSummary;
+      const draft = {
+        formVersion: 1,
+        kind: "bulkEdit",
+        mode: "edit",
+        targetId: null,
+        label: summary.label,
+        values:
+          kept === null
+            ? null
+            : { firearmIds: [1, 2], accessoryIds: [], ticked: ["make"], values: { make: "x" } },
+      } as Draft;
+      vi.mocked(sessionService.getDatabaseStatus).mockResolvedValue(status(summary));
+      vi.mocked(sessionService.resolvePendingChanges).mockImplementation(async (_scope, action) =>
+        action === "resume" ? { draft } : { pending: summary },
+      );
+      const user = userEvent.setup();
+      render(
+        <SessionProvider>
+          <CollectionContext.Provider value={collection}>
+            <AppShell />
+          </CollectionContext.Provider>
+        </SessionProvider>,
+      );
+      const prompt = await screen.findByRole("dialog", {
+        name: `Unsaved changes to ${summary.label}`,
+      });
+      await user.click(within(prompt).getByRole("button", { name: "Resume editing" }));
 
-    const alert = await within(prompt).findByText(words, undefined, { timeout: 30_000 });
-    expect(alert).toHaveAttribute("role", "alert");
-  }, 60_000);
+      const alert = await within(prompt).findByText(words, undefined, { timeout: 30_000 });
+      expect(alert).toHaveAttribute("role", "alert");
+    },
+    60_000,
+  );
 });
