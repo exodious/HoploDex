@@ -484,7 +484,7 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
               </h2>
               {!disposed && (
                 <Button size="sm" icon="shield" onClick={() => setDialog("coverage")}>
-                  {policy ? "Change" : "Assign"}
+                  {policy ? "Edit coverage" : "Assign"}
                 </Button>
               )}
             </header>
