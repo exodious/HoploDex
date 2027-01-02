@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button, ConfirmDialog, Dialog } from "../../components";
 import { formatDateTime } from "../../lib/dates";
 import { FORM_VERSION as ACCESSORY_FORM } from "../accessories/AccessoryForm";
+import { FORM_VERSION as BULK_EDIT_FORM } from "../bulkEdit/draft";
 import { FORM_VERSION as COVERAGE_FORM } from "../insurance/CoverageDialog";
 import { FORM_VERSION as POLICY_FORM } from "../insurance/InsurancePolicyForm";
 import { FORM_VERSION as DISPOSE_FORM } from "../firearms/DisposeDialog";
@@ -28,6 +29,7 @@ const FORM_VERSIONS: Record<string, number> = {
   "policy/edit": POLICY_FORM,
   "location/add": LOCATION_FORM,
   "location/edit": LOCATION_FORM,
+  "bulkEdit/edit": BULK_EDIT_FORM,
 };
 
 /** Whether the kept changes can be opened again: their record still exists,
@@ -61,6 +63,8 @@ export interface PendingChangesDialogProps {
   /** The form couldn't be opened: the changes are still kept, and Resume
    * editing is offered again. */
   failed?: boolean;
+  /** It failed because none of a bulk edit's records is in the collection. */
+  noneLeft?: boolean;
   /** Resolves once the backend has handed the changes back; the form then
    * opens, and the dialog goes when it reports so. */
   onResume: () => Promise<void>;
@@ -78,6 +82,7 @@ export function PendingChangesDialog({
   pending,
   opening = false,
   failed = false,
+  noneLeft = false,
   onResume,
   onDiscard,
   onClose,
@@ -153,8 +158,9 @@ export function PendingChangesDialog({
         </p>
         {failed && !opening && (
           <p className="hd-field__error" role="alert">
-            The form for {pending.label} couldn&apos;t be opened. Your changes are still kept. Try
-            again, close the database, or discard them.
+            {noneLeft
+              ? `The form for ${pending.label} couldn't be opened: none of those records are in the collection anymore. Your changes are still kept. Close the database, or discard them.`
+              : `The form for ${pending.label} couldn't be opened. Your changes are still kept. Try again, close the database, or discard them.`}
           </p>
         )}
         {problem && (

@@ -108,6 +108,8 @@ The collector imported a spreadsheet in which twelve rifles came in as "Other", 
 
 - **FR-001**: The selection bar on the Collection and Accessories pages (023 FR-007) MUST offer **Edit…** beside Move to location…, while records are selected. It MUST be unavailable, with the reason, when only disposed records are selected, as Mark verified and Move to location are.
 - **FR-002**: **Edit…** MUST open a dialog listing the fields the selection offers (FR-003, FR-005). Each field MUST start unticked, meaning unchanged, with its control disabled; ticking it enables the control. Apply MUST stay unavailable until at least one field is ticked, every ticked field holds a valid value, and at least one record would change (FR-008). Enter in a single-line field MUST apply when Apply is available, as the one Enter rule (#44) has it for every dialog; the dialog MUST be a form with a submit button.
+
+  _Amended 2027-01-02: with a field checked, Cancel, Escape and × ask "Discard changes?", closing, switching or quitting asks to save, and a lock keeps the input as pending changes; Apply and Save also wait for a chosen value in each checked list, saying it is required ([#496](https://github.com/exodious/HoploDex/issues/496))._
 - **FR-003**: The fields a bulk edit can set:
   - firearms: Make, Model, Type, Action, Caliber, Cartridge, Barrel length, Capacity, Finish, Condition, How acquired, Acquired from, Date acquired;
   - accessories: Make, Model, Kind, Caliber, Cartridge, How acquired, Acquired from, Date acquired (Make and Model subject to FR-013).

@@ -163,7 +163,7 @@ export interface PhotoSettings {
 export interface PendingSummary {
   /** The form's draft version, which must be one this frontend knows. */
   formVersion: number;
-  kind: "firearm" | "policy" | "accessory" | "location";
+  kind: "firearm" | "policy" | "accessory" | "location" | "bulkEdit";
   mode: "add" | "edit" | "dispose" | "restore" | "coverage";
   targetId: number | null;
   label: string;

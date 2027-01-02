@@ -57,7 +57,7 @@ export interface SessionScope {
    * and gives back the summary for the dialog. Drops {@link resumed}.
    * Replaceable like {@link resumeOpened}.
    */
-  resumeFailed(reason: string): Promise<PendingSummary | null>;
+  resumeFailed(reason: string, noneLeft?: boolean): Promise<PendingSummary | null>;
 }
 
 function sessionEnded(): CommandFailure {

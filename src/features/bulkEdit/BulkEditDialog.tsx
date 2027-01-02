@@ -8,6 +8,7 @@ import {
   Dialog,
   Select,
   TextField,
+  useCloseGuard,
 } from "../../components";
 import { parseDateInput, todayIso } from "../../lib/dates";
 import { parseInches } from "../../lib/measure";
@@ -39,12 +40,15 @@ import {
 import type { EntryFieldName } from "../firearms/types";
 import type { RecordRef } from "../mounts/types";
 import { useSessionScope } from "../session/sessionScope";
+import { resumedValues, useDirtyForm, useResumedDraftTaken } from "../session/usePendingDraft";
 import "../firearms/forms.css";
 import { applyBulkEdit, previewBulkEdit } from "./bulkEditService";
+import { BULK_EDIT_DRAFT } from "./draft";
 import type { BulkEditCounts, BulkEditOutput, FieldChange, FieldKey } from "./types";
 import {
   FIELD_LABELS,
   FIELD_ORDER,
+  chosenText,
   countLine,
   dialogTitle,
   fieldApplies,
@@ -162,11 +166,36 @@ function EditForm({
       (hasAccessories && fieldApplies(field, "accessory")),
   );
 
-  const [ticked, setTicked] = useState<ReadonlySet<FieldKey>>(new Set());
-  const [values, setValues] = useState<Values>(EMPTY);
+  // What a lock kept (#496), or how the dialog opens.
+  const [opening] = useState(() => {
+    const kept = resumedValues(scope, BULK_EDIT_DRAFT, {
+      ticked: [] as string[],
+      values: EMPTY,
+      caliberMode: "",
+      caliberSource: "",
+      caliberSuggestion: "",
+    });
+    // It comes from the database: only known fields, and only text, are taken.
+    const values = { ...EMPTY };
+    for (const field of FIELD_ORDER) {
+      const value: unknown = (kept.values as Partial<Values> | null)?.[field];
+      if (typeof value === "string") values[field] = value;
+    }
+    const ticked = offered.filter((field) => Array.isArray(kept.ticked) && kept.ticked.includes(field));
+    const caliber: CaliberState = {
+      ...initialCaliberState(values.caliber || undefined),
+      ...(kept.caliberMode === "derived" && { mode: "derived" }),
+      source: (kept.caliberSource || null) as CaliberState["source"],
+      suggestion: kept.caliberSuggestion || null,
+    };
+    return { ticked, values, caliber };
+  });
+  const [ticked, setTicked] = useState<ReadonlySet<FieldKey>>(() => new Set(opening.ticked));
+  const [values, setValues] = useState<Values>(opening.values);
+  const [applied, setApplied] = useState(false);
   const [touched, setTouched] = useState<ReadonlySet<FieldKey>>(new Set());
   const [notes, setNotes] = useState<Partial<Record<FieldKey, string>>>({});
-  const [caliber, setCaliber] = useState<CaliberState>(() => initialCaliberState());
+  const [caliber, setCaliber] = useState<CaliberState>(opening.caliber);
   const caliberNow = useRef(caliber);
   const [counts, setCounts] = useState<BulkEditCounts | null>(null);
   const [counting, setCounting] = useState(false);
@@ -288,6 +317,8 @@ function EditForm({
   function errorOf(field: FieldKey, v: Values): string | undefined {
     const value = v[field];
     const label = FIELD_LABELS[field];
+    // A list that can clear has to be chosen from (035 FR-004, US1-6).
+    if (CHOOSE.includes(field) && value === "") return `${label} is required.`;
     const required =
       REQUIRED.includes(field) || (field === "caliber" && hasFirearms && !hasAccessories);
     if (required && value.trim() === "") return `${label} is required.`;
@@ -372,10 +403,7 @@ function EditForm({
     return map;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ticked, values, hasFirearms, hasAccessories]);
-  const unchosen = CHOOSE.some(
-    (field) => ticked.has(field) && offered.includes(field) && values[field] === "",
-  );
-  const valid = ticked.size > 0 && Object.keys(errors).length === 0 && !unchosen;
+  const valid = ticked.size > 0 && Object.keys(errors).length === 0;
   const request = useMemo(
     () => (valid ? changesOf(values) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -420,9 +448,11 @@ function EditForm({
   const changing = counts?.changing ?? 0;
   const canApply = valid && !counting && !busy && counts !== null && changing > 0;
 
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    if (!canApply) return;
+  /** Applies the edit and resolves whether nothing typed is left unsaved.
+   * With `counted`, the request the button named: a value that settles to
+   * something else holds the edit back for another look. Without it, Save at a
+   * close, switch or quit (#496), which counts for itself. */
+  async function commit(counted?: string): Promise<boolean> {
     setBusy(true);
     try {
       // Settle what was typed last, so the edit carries the spelling the form would.
@@ -430,19 +460,70 @@ function EditForm({
         if (ticked.has(field) && ENTRY_FIELDS[field]) await settle(field, latest.current[field]);
       }
       const fields = changesOf(latest.current);
-      if (JSON.stringify(fields) !== requestKey) return;
-      const output = await applyBulkEdit(scope, { records: [...chosen], fields });
+      const input = { records: [...chosen], fields };
+      if (counted === undefined) {
+        const result = await previewBulkEdit(scope, input);
+        if (result.changing === 0) {
+          setCounts(result);
+          // Nothing to lose, unless a record refuses what was typed.
+          return !result.leftOut.some((item) => item.kind === "refused");
+        }
+      } else if (JSON.stringify(fields) !== counted) {
+        return false;
+      }
+      const output = await applyBulkEdit(scope, input);
+      // Nothing is kept from here on, even while the list reloads.
+      setApplied(true);
       await onApplied(
         output,
         fields.map((f) => f.field),
       );
+      return true;
     } catch (e) {
       const why = e instanceof CommandFailure ? e.message : "The records couldn't be edited.";
       setFailure(`${why} Nothing was changed.`);
+      return false;
     } finally {
       setBusy(false);
     }
   }
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (canApply) void commit(requestKey);
+  }
+
+  // Cancel, Escape and × ask "Discard changes?", closing or quitting asks to
+  // save, and a lock keeps the input (#496).
+  const isDirty = ticked.size > 0 && !applied;
+  const requestClose = useCloseGuard(isDirty, onCancel);
+  const ids = useMemo(() => {
+    const of = (kind: RecordRef["kind"]) => [
+      ...new Set(chosen.filter((r) => r.kind === kind).map((r) => r.id)),
+    ];
+    return { firearmIds: of("firearm"), accessoryIds: of("accessory") };
+  }, [chosen]);
+  useDirtyForm({
+    label: `${chosenText(ids.firearmIds.length, ids.accessoryIds.length)} (edit)`,
+    isDirty,
+    submit: () => {
+      // Shows what is missing.
+      setTouched(new Set(offered));
+      return valid && !busy ? commit() : Promise.resolve(false);
+    },
+    draft: {
+      ...BULK_EDIT_DRAFT,
+      values: {
+        ...ids,
+        ticked: [...ticked],
+        values,
+        caliberMode: caliber.mode,
+        caliberSource: caliber.source ?? "",
+        caliberSuggestion: caliber.suggestion ?? "",
+      },
+    },
+  });
+  useResumedDraftTaken(BULK_EDIT_DRAFT);
 
   const lines = counts
     ? countLine(counts, new Set(chosen.map((r) => `${r.kind}:${r.id}`)).size)
@@ -540,6 +621,7 @@ function EditForm({
               })),
             ]}
             placeholder={off(field) ? "Unchanged" : "Choose an action…"}
+            error={shownError(field)}
           />
         );
       case "accessoryKindId":
@@ -571,6 +653,7 @@ function EditForm({
               ...CONDITION_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
             ]}
             placeholder={off(field) ? "Unchanged" : "Choose a condition…"}
+            error={shownError(field)}
           />
         );
       case "acquisitionType":
@@ -585,6 +668,7 @@ function EditForm({
               ...ACQUISITION_TYPE_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
             ]}
             placeholder={off(field) ? "Unchanged" : "Choose how it was acquired…"}
+            error={shownError(field)}
           />
         );
       case "barrelLengthHundredths":
@@ -680,7 +764,7 @@ function EditForm({
             <p className="hd-form-note">{`${records(selected)} selected. Check a field to see what changes.`}</p>
           )}
         </div>
-        <Button variant="secondary" onClick={onCancel} disabled={busy}>
+        <Button variant="secondary" onClick={requestClose} disabled={busy}>
           Cancel
         </Button>
         <Button variant="primary" type="submit" disabled={!canApply} pending={busy}>

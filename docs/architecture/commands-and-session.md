@@ -75,7 +75,8 @@ restore's confirmation is answered; dropped as `prompts` are) and
 `lifecycle.rs` opens, closes (normal close with its automatic backup, lock,
 immediate close on sleep/shutdown) and reacts to OS events; `operations.rs`
 tracks the one long-running operation; `idle.rs` is the idle lock; `pending.rs`
-stages the open form's unsaved input and writes it as pending changes on a lock;
+stages the open form's unsaved input (the bulk edit's checked fields, values and
+record ids too) and writes it as pending changes on a lock;
 `fingerprint.rs` detects take-over; `upgrade.rs` (009) answers an older layout:
 `open_database` fails with `UPGRADE_NEEDED` and leaves the keyed, unwritten
 database in `Session`'s `awaiting_upgrade` slot (separate from `OpenDatabase`,

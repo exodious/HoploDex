@@ -226,6 +226,13 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
   if (loaded && firearms.length === 0) {
     return (
       <>
+        <SelectionBar
+          selection={selection}
+          listed={listed}
+          isDisposed={(record) => disposedIds.has(record.id)}
+          onChanged={refresh}
+          listFailed={error !== null}
+        />
         <PageHeader activeCount={0} valueDollars={0} disposedCount={0} />
         {/* 039 FR-003: accessories are counted with no firearm recorded. */}
         <CoverageSummary />
@@ -316,6 +323,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
         listed={listed}
         isDisposed={(record) => disposedIds.has(record.id)}
         onChanged={refresh}
+        listFailed={error !== null}
       />
 
       {error && (

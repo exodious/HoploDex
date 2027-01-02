@@ -20,7 +20,8 @@ const MAX_LABEL_CHARS: usize = 200;
 /// Checks a draft (003 data-model.md "Validation rules") and returns its values
 /// serialized, as `pending_changes.values_json` keeps them: at most 1 MiB,
 /// a kind and mode that go together (a firearm or an accessory in any
-/// mode, a policy or a storage location only added or edited), and a target for everything but an add.
+/// mode, a policy or a storage location only added or edited, a bulk edit only
+/// edited), and a target for everything but an add and a bulk edit.
 pub fn validate_draft(draft: &Draft) -> Result<String, CommandError> {
     let invalid = |field: &str, message: &str| {
         Err(CommandError::validation(
@@ -33,12 +34,14 @@ pub fn validate_draft(draft: &Draft) -> Result<String, CommandError> {
         DraftKind::Policy | DraftKind::Location => {
             matches!(draft.mode, DraftMode::Add | DraftMode::Edit)
         }
+        DraftKind::BulkEdit => draft.mode == DraftMode::Edit,
     };
     if !pair_valid {
         return invalid("mode", "This kind of form can't be kept in that mode.");
     }
-    if draft.target_id.is_some() == (draft.mode == DraftMode::Add) {
-        return invalid("targetId", "Only a new record has no target.");
+    let untargeted = draft.mode == DraftMode::Add || draft.kind == DraftKind::BulkEdit;
+    if draft.target_id.is_some() == untargeted {
+        return invalid("targetId", "Only a new record or a bulk edit has no target.");
     }
     if draft.label.chars().count() > MAX_LABEL_CHARS {
         return invalid("label", "Use at most 200 characters.");
@@ -144,6 +147,7 @@ pub fn summary(conn: &Connection) -> Result<Option<PendingSummary>, CommandError
                 DraftKind::Accessory => "accessories",
                 DraftKind::Policy => "insurance_policies",
                 DraftKind::Location => "storage_locations",
+                DraftKind::BulkEdit => unreachable!("the table's CHECK allows it no target"),
             };
             conn.query_row(
                 &format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE id = ?1)"),

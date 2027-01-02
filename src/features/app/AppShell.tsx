@@ -109,6 +109,11 @@ function resumedRoute(resumed: Draft | null): Route {
       ? { page: "policy", id: resumed.targetId }
       : { page: "insurance" };
   if (resumed?.kind === "location") return { page: "locations" };
+  // A bulk edit was made on one list or the other (#496).
+  if (resumed?.kind === "bulkEdit") {
+    const { firearmIds } = resumed.values as { firearmIds?: unknown };
+    if (Array.isArray(firearmIds) && firearmIds.length === 0) return { page: "accessories" };
+  }
   return { page: "collection" };
 }
 
