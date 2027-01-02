@@ -70,6 +70,8 @@ _Amended by [spec 006](../006-accessory-links/data-model.md#entity-pending-chang
 
 _Amended 2026-12-30: `kind` also allows `'location'`, with mode `'add'` or `'edit'` ([#491](https://github.com/exodious/HoploDex/issues/491))._
 
+_Amended 2027-01-02: `kind` also allows `'bulkEdit'`, with mode `'edit'` only and `target_id` NULL, so `target_id` is no longer NULL only for `mode = 'add'` ([#496](https://github.com/exodious/HoploDex/issues/496))._
+
 At most one row (FR-039: one form open for editing at a time).
 
 | Column | Type | Rules |

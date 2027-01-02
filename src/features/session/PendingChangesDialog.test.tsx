@@ -15,6 +15,7 @@ import { SessionProvider } from "./SessionProvider";
 import { useSessionScope } from "./sessionScope";
 import type { SessionScope } from "./sessionScope";
 import * as sessionService from "./sessionService";
+import { PendingChangesDialog } from "./PendingChangesDialog";
 
 /** What the session scope of the open (session id 1) looks like to a mocked service. */
 const SCOPE = expect.objectContaining({ id: 1 });
@@ -512,5 +513,31 @@ describe("PendingChangesDialog for a storage location draft", () => {
     expect(
       within(dialog).queryByRole("button", { name: "Resume editing" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+// #496: a bulk edit has no single record, and is a form this build knows.
+describe("PendingChangesDialog, a bulk edit (#496)", () => {
+  it("offers Resume editing", () => {
+    render(
+      <PendingChangesDialog
+        pending={
+          {
+            ...pending,
+            kind: "bulkEdit",
+            mode: "edit",
+            targetId: null,
+            formVersion: 1,
+            label: "12 firearms (edit)",
+          } as unknown as PendingSummary
+        }
+        onResume={vi.fn()}
+        onDiscard={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Unsaved changes to 12 firearms (edit)" });
+    expect(within(dialog).getByRole("button", { name: "Resume editing" })).toHaveFocus();
   });
 });

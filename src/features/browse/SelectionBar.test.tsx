@@ -1,11 +1,12 @@
-import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, configure, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../components";
 import { CollectionContext } from "../app/collectionStore";
 import type { CollectionState } from "../app/collectionStore";
-import { render } from "../../test/sessionScope";
+import { DEFAULT_SCOPE, render, setResumedDraft } from "../../test/sessionScope";
+import type { Draft } from "../databases/types";
 import type { RecordRef } from "../mounts/types";
 import { SelectionBar } from "./SelectionBar";
 import { useSelection, type Selection } from "./selection";
@@ -459,5 +460,144 @@ describe("SelectionBar Edit (035 FR-001, FR-009, FR-010)", () => {
   it("is disabled when only disposed records are selected", async () => {
     render(<Live disposed />);
     expect(await screen.findByRole("button", { name: "Edit…" })).toBeDisabled();
+  });
+});
+
+// #496: bulk edit input kept at a lock comes back with its records selected.
+describe("SelectionBar resumed bulk edit (035, #496)", { timeout: 60_000 }, () => {
+  // A limit for a hang only: each wait is for the event itself.
+  beforeAll(() => configure({ asyncUtilTimeout: 30_000 }));
+  afterAll(() => configure({ asyncUtilTimeout: 1_000 }));
+  const opened = vi.fn(async () => {});
+  const failed = vi.fn(async () => null);
+
+  beforeEach(() => {
+    opened.mockClear();
+    failed.mockClear();
+    previewBulkEdit.mockReset().mockResolvedValue({
+      changing: 2,
+      unchanged: 0,
+      leftOut: [],
+      notApplicable: [],
+      clearing: [],
+    });
+  });
+  afterEach(() => setResumedDraft(null));
+
+  function resume(firearmIds: number[]) {
+    setResumedDraft({
+      formVersion: 1,
+      kind: "bulkEdit",
+      mode: "edit",
+      targetId: null,
+      label: `${firearmIds.length} firearms (edit)`,
+      values: {
+        firearmIds,
+        accessoryIds: [],
+        ticked: ["finish"],
+        values: { finish: "Blued" },
+      },
+    } as unknown as Draft);
+    DEFAULT_SCOPE.resumeOpened = opened;
+    DEFAULT_SCOPE.resumeFailed = failed;
+  }
+
+  /** A record the draft doesn't name: it must stay unselected. */
+  const other: RecordRef = { kind: "firearm", id: 4 };
+
+  /** The collection's records, all of them loaded, whatever the list shows. */
+  const collection = {
+    loaded: true,
+    firearmsById: new Map(
+      [rifle, pistol, sold, other].map((r) => [
+        r.id,
+        { id: r.id, firearmTypeName: "Rifle", status: r === sold ? "disposed" : "active" },
+      ]),
+    ),
+    accessoriesById: new Map(),
+    firearmTypes: { types: [] },
+    actionTypes: { actions: [], allowedByFirearmType: {} },
+    accessoryKinds: { kinds: [] },
+    storageLocations: { locations: [], unassigned: {} },
+  } as unknown as CollectionState;
+
+  function Live({ rows }: { rows: RecordRef[] }) {
+    const selection = useSelection(rows);
+    return (
+      <CollectionContext.Provider value={collection}>
+        <ToastProvider>
+          <SelectionBar
+            selection={selection}
+            listed={rows}
+            isDisposed={() => false}
+            onChanged={vi.fn()}
+          />
+        </ToastProvider>
+      </CollectionContext.Provider>
+    );
+  }
+
+  const barText = () => document.querySelector(".hd-selection-bar__text");
+  const previewed = () =>
+    waitFor(() =>
+      expect(previewBulkEdit).toHaveBeenLastCalledWith({
+        records: [rifle, pistol],
+        fields: [{ field: "finish", value: "Blued" }],
+      }),
+    );
+
+  it("selects the draft's records and opens the dialog filled in", async () => {
+    resume([1, 2]);
+    render(<Live rows={[rifle, pistol, other]} />);
+
+    const dialog = await screen.findByRole("dialog", { name: "Edit 2 firearms" });
+    expect(within(dialog).getByRole("textbox", { name: "Finish" })).toHaveValue("Blued");
+    await waitFor(() => expect(barText()).toHaveTextContent("2 selected"));
+    await previewed();
+    await waitFor(() => expect(opened).toHaveBeenCalled());
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it("leaves out a record removed meanwhile", async () => {
+    resume([1, 2, 99]);
+    render(<Live rows={[rifle, pistol, other]} />);
+
+    await screen.findByRole("dialog", { name: "Edit 2 firearms" });
+    await previewed();
+    expect(barText()).toHaveTextContent("2 selected");
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it("opens with the others when a selected record is disposed, which the list hides", async () => {
+    resume([1, 2, sold.id]);
+    render(<Live rows={[rifle, pistol, other]} />);
+
+    await screen.findByRole("dialog", { name: "Edit 2 firearms" });
+    await previewed();
+    expect(barText()).toHaveTextContent("2 selected");
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it("reports the resume as failed, keeping the changes, when no record is left", async () => {
+    resume([98, 99]);
+    render(<Live rows={[rifle, pistol, other]} />);
+
+    await waitFor(() => expect(failed).toHaveBeenCalled());
+    expect(opened).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(previewBulkEdit).not.toHaveBeenCalled();
+  });
+
+  it("waits for the list to arrive before opening", async () => {
+    resume([1, 2]);
+    const { rerender } = render(<Live rows={[]} />);
+    expect(failed).not.toHaveBeenCalled();
+    expect(opened).not.toHaveBeenCalled();
+
+    rerender(<Live rows={[rifle, pistol, other]} />);
+
+    await screen.findByRole("dialog", { name: "Edit 2 firearms" });
+    await previewed();
+    expect(failed).not.toHaveBeenCalled();
   });
 });

@@ -120,7 +120,9 @@ menu), `MountedOnChain` and `DeleteMountedNote`.
 row per field (a checkbox, then the edit form's own control, with Caliber and
 Cartridge sharing `caliberDerivation`), a count line from `preview_bulk_edit`
 that the Apply button waits on, `words.ts` (the labels, which fields a kind has,
-the count line and the bar's result, in one place) and the service.
+the count line and the bar's result, in one place) and the service. The dialog
+registers its input and record ids as a draft (`draft.ts`); after a lock,
+`SelectionBar` selects those records again and reopens it (#496).
 
 `features/locations/` (029) holds the Storage locations page (the Locations tab),
 the add, edit, delete, "Add firearms and accessories…" and "Move to location…"

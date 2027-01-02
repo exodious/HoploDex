@@ -257,6 +257,13 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
   if (loaded && accessories.length === 0) {
     return (
       <>
+        <SelectionBar
+          selection={selection}
+          listed={listed}
+          isDisposed={(record) => disposedIds.has(record.id)}
+          onChanged={refresh}
+          listFailed={error !== null}
+        />
         <PageHeader activeCount={0} disposedCount={0} />
         <div className="hd-empty">
           <p className="hd-empty__text">No accessories recorded yet.</p>
@@ -324,6 +331,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
         listed={listed}
         isDisposed={(record) => disposedIds.has(record.id)}
         onChanged={refresh}
+        listFailed={error !== null}
       />
 
       {error && (

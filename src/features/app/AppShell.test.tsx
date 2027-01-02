@@ -37,6 +37,15 @@ vi.mock("../firearms/firearmsService", () => ({
   }),
   suggestEntries: async () => [],
 }));
+vi.mock("../bulkEdit/bulkEditService", () => ({
+  previewBulkEdit: async () => ({
+    changing: 1,
+    unchanged: 0,
+    leftOut: [],
+    notApplicable: [],
+    clearing: [],
+  }),
+}));
 vi.mock("../accessories/accessoriesService", () => ({
   getAccessory: (_scope: unknown, id: number) => getAccessory(id),
   listAccessories: (_scope: unknown, input: unknown) => listAccessories(input),
@@ -778,15 +787,56 @@ describe("Resumed accessory pending changes open where their form is (006 FR-027
   function resume(draft: Omit<Draft, "formVersion" | "label">, label = `${OPTIC} (edit)`) {
     setResumedDraft({
       formVersion:
-        draft.mode === "dispose"
-          ? DISPOSE_FORM_VERSION
-          : draft.mode === "add" || draft.mode === "edit"
-            ? ACCESSORY_FORM_VERSION
-            : 1,
+        draft.kind === ("bulkEdit" as Draft["kind"])
+          ? 1
+          : draft.mode === "dispose"
+            ? DISPOSE_FORM_VERSION
+            : draft.mode === "add" || draft.mode === "edit"
+              ? ACCESSORY_FORM_VERSION
+              : 1,
       label,
       ...draft,
     });
   }
+
+  // #496: a bulk edit has no single record, and goes back to the list it was made on.
+  it("a bulk edit reopens over the Accessories page with only its accessories selected", async () => {
+    const second: AccessorySummary = { ...opticSummary, id: 4, model: "Mark 4" };
+    listAccessories.mockResolvedValue({
+      groups: [{ key: "All", host: null, accessories: [opticSummary, second] }],
+    });
+    resume(
+      {
+        kind: "bulkEdit" as Draft["kind"],
+        mode: "edit",
+        targetId: null,
+        values: {
+          firearmIds: [],
+          accessoryIds: [3],
+          ticked: ["make"],
+          values: { make: "Walther" },
+        },
+      },
+      "1 accessory (edit)",
+    );
+    renderShell({
+      ...collection,
+      accessories: [opticSummary, second],
+      accessoriesById: new Map([
+        [opticSummary.id, opticSummary],
+        [second.id, second],
+      ]),
+    });
+
+    const form = await screen.findByRole("dialog", { name: "Edit 1 accessory" });
+    expect(within(form).getByRole("combobox", { name: "Make" })).toHaveValue("Walther");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Accessories", hidden: true }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(document.querySelector(".hd-selection-bar__text")).toHaveTextContent("1 selected"),
+    );
+  }, 60_000);
 
   it("a new accessory reopens the add form with the changes", async () => {
     resume(

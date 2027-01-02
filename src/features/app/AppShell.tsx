@@ -33,8 +33,9 @@ import { newSlideshow } from "../slideshow/session";
 import { AuditProvider } from "../audit/AuditProvider";
 import { AuditPage } from "../audit/AuditPage";
 import { Slideshow } from "../slideshow/Slideshow";
-import type { Draft } from "../databases/types";
+import { resumedRecords } from "../bulkEdit/draft";
 import { useSessionScope } from "../session/sessionScope";
+import type { SessionScope } from "../session/sessionScope";
 import type { BackTarget, Navigation, Route, ShellDialog } from "./navigation";
 import "./AppShell.css";
 
@@ -97,7 +98,8 @@ interface Visit extends Scrolled {
 /** Where the form of resumed pending changes is: the firearm's or
  * accessory's record, or the policy's page, whose own dialogs then open with
  * them. A new accessory's form opens over the Accessories page. */
-function resumedRoute(resumed: Draft | null): Route {
+function resumedRoute(scope: SessionScope): Route {
+  const resumed = scope.resumed?.draft;
   if (resumed?.kind === "accessory")
     return resumed.targetId != null
       ? { page: "accessory", id: resumed.targetId, from: "accessories" }
@@ -109,6 +111,10 @@ function resumedRoute(resumed: Draft | null): Route {
       ? { page: "policy", id: resumed.targetId }
       : { page: "insurance" };
   if (resumed?.kind === "location") return { page: "locations" };
+  // A bulk edit was made on one list or the other (#496).
+  const records = resumedRecords(scope);
+  if (records?.length && records.every((record) => record.kind === "accessory"))
+    return { page: "accessories" };
   return { page: "collection" };
 }
 
@@ -126,7 +132,7 @@ export function AppShell() {
   const notify = useToast();
   // Resumed pending changes open where their form is (003 FR-039), in the session
   // that resumed them (008 research.md §6).
-  const [route, setRoute] = useState<Route>(() => resumedRoute(scope.resumed?.draft ?? null));
+  const [route, setRoute] = useState<Route>(() => resumedRoute(scope));
   const [trail, setTrail] = useState<Visit[]>([]);
   const [browse, setBrowse] = useState<BrowseState>(initialBrowseState);
   const [accessoryBrowse, setAccessoryBrowse] = useState<AccessoryBrowseState>(

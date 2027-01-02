@@ -40,6 +40,8 @@ type Phase =
  * resumes, so a retry mounts the collection afresh and its pages load again. */
 interface Resume {
   state: "idle" | "opening" | "failed";
+  /** Failed because none of a bulk edit's records is left (#496). */
+  noneLeft?: boolean;
   attempt: number;
 }
 
@@ -106,13 +108,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (!scope.ended) clearPending(scope);
         }
       };
-      scope.resumeFailed = async (reason) => {
+      scope.resumeFailed = async (reason, noneLeft) => {
         let summary: PendingSummary | null = null;
         try {
           summary = await reportFailed(reason);
         } finally {
           if (!scope.ended) {
-            setResume((current) => ({ ...current, state: "failed" }));
+            setResume((current) => ({ ...current, state: "failed", noneLeft }));
             if (summary) {
               const kept = summary;
               setPhase((current) =>
@@ -407,6 +409,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             pending={phase.status.pendingChanges}
             opening={resume.state === "opening"}
             failed={resume.state === "failed"}
+            noneLeft={resume.noneLeft}
             onResume={() => resolvePending("resume")}
             onDiscard={() => resolvePending("discard")}
             onClose={() => closeDatabase("closed")}

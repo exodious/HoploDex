@@ -1,11 +1,14 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, configure, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CollectionContext } from "../app/collectionStore";
 import type { CollectionState } from "../app/collectionStore";
 import { CommandFailure } from "../../services/tauriClient";
-import { render } from "../../test/sessionScope";
+import { render, setResumedDraft } from "../../test/sessionScope";
+import type { Draft } from "../databases/types";
+import { currentDraft, getDirtyForm } from "../session/usePendingDraft";
 import type { RecordRef } from "../mounts/types";
+import { settleEntry } from "../firearms/firearmsService";
 import { BulkEditDialog } from "./BulkEditDialog";
 import type { BulkEditCounts } from "./types";
 
@@ -436,7 +439,368 @@ describe("BulkEditDialog (035 FR-002 to FR-009)", () => {
     fail(new Error("boom"));
     await waitFor(() => expect(cancel).toBeEnabled());
     expect(within(dialog).getByRole("button", { name: "Close" })).toBeInTheDocument();
+    // The refused edit is still unsaved input: it is kept, and closing asks.
+    expect(currentDraft()).not.toBeNull();
     await user.keyboard("{Escape}");
+    const question = await screen.findByRole("alertdialog", { name: "Discard changes?" });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await user.click(within(question).getByRole("button", { name: "Discard" }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+});
+
+// #496: what is typed is kept through a lock, and asked about before it goes.
+describe("BulkEditDialog unsaved input (035, #496)", { timeout: 60_000 }, () => {
+  // A limit for a hang only: each wait is for the event itself.
+  beforeAll(() => configure({ asyncUtilTimeout: 30_000 }));
+  afterAll(() => configure({ asyncUtilTimeout: 1_000 }));
+  beforeEach(() => {
+    previewBulkEdit.mockReset().mockResolvedValue(counts());
+    applyBulkEdit.mockReset().mockResolvedValue({ ...counts(), changes: [] });
+  });
+  afterEach(() => setResumedDraft(null));
+
+  async function openDialog(chosen: RecordRef[] = [rifle, pistol]) {
+    const user = userEvent.setup();
+    const handlers = open(chosen);
+    const dialog = await screen.findByRole("dialog", { name: /^Edit / });
+    const check = (field: string) =>
+      user.click(within(dialog).getByRole("checkbox", { name: `Change ${field}` }));
+    const finish = () => within(dialog).getByRole("textbox", { name: "Finish" });
+    return { user, dialog, check, finish, ...handlers };
+  }
+
+  it("stages the checked fields, their values and the records' ids, and nothing with none checked", async () => {
+    const { user, check, finish } = await openDialog([rifle, pistol, optic]);
+    expect(currentDraft()).toBeNull();
+
+    await check("finish");
+    await user.type(finish(), "Blued");
+
+    expect(currentDraft()).toMatchObject({
+      formVersion: 1,
+      kind: "bulkEdit",
+      mode: "edit",
+      targetId: null,
+      label: "3 records (edit)",
+      values: {
+        firearmIds: [1, 2],
+        accessoryIds: [9],
+        ticked: ["finish"],
+        values: { finish: "Blued" },
+      },
+    });
+
+    await check("finish");
+    expect(currentDraft()).toBeNull();
+  });
+
+  it("names the records by their kind", async () => {
+    const { check } = await openDialog([rifle, pistol]);
+    await check("finish");
+    expect(currentDraft()?.label).toBe("2 firearms (edit)");
+  });
+
+  it("names accessories by their kind", async () => {
+    const { user, dialog } = await openDialog([optic, { kind: "accessory", id: 10 }]);
+    await user.click(within(dialog).getByRole("checkbox", { name: "Change make" }));
+    expect(currentDraft()?.label).toBe("2 accessories (edit)");
+  });
+
+  it("fills every kind of value as it was left, and keeps a typed caliber when Type changes", async () => {
+    setResumedDraft({
+      formVersion: 1,
+      kind: "bulkEdit",
+      mode: "edit",
+      targetId: null,
+      label: "2 firearms (edit)",
+      values: {
+        firearmIds: [1, 2],
+        accessoryIds: [],
+        ticked: [
+          "make",
+          "firearmTypeId",
+          "actionTypeId",
+          "caliber",
+          "cartridge",
+          "barrelLengthHundredths",
+          "capacity",
+          "condition",
+          "acquisitionDate",
+        ],
+        values: {
+          make: "Glock",
+          firearmTypeId: "1",
+          actionTypeId: "1",
+          caliber: ".40",
+          cartridge: "9mm Luger",
+          barrelLengthHundredths: "4.25",
+          capacity: "15",
+          condition: "none",
+          acquisitionDate: "2020-01-15",
+        },
+      },
+    } as unknown as Draft);
+    const { user, dialog } = await openDialog();
+    const field = (role: "combobox" | "textbox", name: string) =>
+      within(dialog).getByRole(role, { name });
+
+    expect(field("combobox", "Make")).toHaveValue("Glock");
+    expect(field("combobox", "Type")).toHaveTextContent("Handgun");
+    expect(field("combobox", "Action")).toHaveTextContent("Semi-automatic");
+    expect(field("combobox", "Caliber")).toHaveValue(".40");
+    expect(field("combobox", "Cartridge")).toHaveValue("9mm Luger");
+    expect(field("textbox", "Barrel length")).toHaveValue("4.25");
+    expect(field("textbox", "Capacity")).toHaveValue("15");
+    expect(field("combobox", "Condition")).toHaveTextContent("Not recorded");
+    expect(field("textbox", "Date acquired")).toHaveValue("2020-01-15");
+    await waitFor(() =>
+      expect(previewBulkEdit).toHaveBeenLastCalledWith({
+        records: [rifle, pistol],
+        fields: [
+          { field: "make", value: "Glock" },
+          { field: "firearmTypeId", value: 1 },
+          { field: "actionTypeId", value: 1 },
+          { field: "caliber", value: ".40" },
+          { field: "cartridge", value: "9mm Luger" },
+          { field: "barrelLengthHundredths", value: 425 },
+          { field: "capacity", value: 15 },
+          { field: "condition", value: null },
+          { field: "acquisitionDate", value: "2020-01-15" },
+        ],
+      }),
+    );
+
+    await user.click(field("combobox", "Type"));
+    await user.click(await screen.findByRole("option", { name: "Suppressor" }));
+    expect(field("combobox", "Caliber")).toHaveValue(".40");
+  });
+
+  it("fills the dialog from a resumed draft", async () => {
+    const draft = {
+      formVersion: 1,
+      kind: "bulkEdit",
+      mode: "edit",
+      targetId: null,
+      label: "2 firearms (edit)",
+      values: {
+        firearmIds: [1, 2],
+        accessoryIds: [],
+        ticked: ["finish", "condition"],
+        values: { finish: "Blued", condition: "good" },
+      },
+    } as unknown as Draft;
+    setResumedDraft(draft);
+    const { dialog, finish } = await openDialog();
+
+    expect(within(dialog).getByRole("checkbox", { name: "Change finish" })).toBeChecked();
+    expect(within(dialog).getByRole("checkbox", { name: "Change condition" })).toBeChecked();
+    expect(within(dialog).getByRole("checkbox", { name: "Change make" })).not.toBeChecked();
+    expect(finish()).toHaveValue("Blued");
+    expect(within(dialog).getByRole("combobox", { name: "Condition" })).toHaveTextContent("Good");
+    await waitFor(() =>
+      expect(previewBulkEdit).toHaveBeenCalledWith({
+        records: [rifle, pistol],
+        fields: [
+          { field: "finish", value: "Blued" },
+          { field: "condition", value: "good" },
+        ],
+      }),
+    );
+  });
+
+  it("keeps nothing once applied, even while the list is still reloading", async () => {
+    const user = userEvent.setup();
+    // The selection bar closes the dialog only after the list has reloaded.
+    const onApplied = vi.fn(() => new Promise<void>(() => {}));
+    open([rifle, pistol], onApplied);
+    const dialog = await screen.findByRole("dialog", { name: "Edit 2 firearms" });
+    await user.click(within(dialog).getByRole("checkbox", { name: "Change finish" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Finish" }), "Blued");
+    expect(currentDraft()).not.toBeNull();
+
+    await user.click(await within(dialog).findByRole("button", { name: /^Apply to/ }));
+    await waitFor(() => expect(onApplied).toHaveBeenCalled());
+
+    await waitFor(() => expect(currentDraft()).toBeNull());
+    expect(getDirtyForm()).toBeNull();
+  });
+
+  describe.each(["Cancel", "Escape", "×"])("%s", (way) => {
+    it("closes at once with no field checked, and asks Discard changes? with one", async () => {
+      const { user, dialog, check, onOpenChange } = await openDialog();
+      const close = () =>
+        way === "Escape"
+          ? user.keyboard("{Escape}")
+          : user.click(
+              within(dialog).getByRole("button", { name: way === "×" ? "Close" : "Cancel" }),
+            );
+
+      await close();
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      onOpenChange.mockClear();
+
+      await check("finish");
+      await close();
+      expect(
+        await screen.findByRole("alertdialog", { name: "Discard changes?" }),
+      ).toBeInTheDocument();
+      expect(onOpenChange).not.toHaveBeenCalled();
+
+      await user.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", { name: "Keep editing" }),
+      );
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(within(dialog).getByRole("checkbox", { name: "Change finish" })).toBeChecked();
+      expect(currentDraft()).not.toBeNull();
+    });
+  });
+
+  describe("Save at a close, switch or quit", () => {
+    /** What the close question's Save runs. */
+    async function save(): Promise<boolean> {
+      const form = getDirtyForm();
+      expect(form?.label).toBe("2 firearms (edit)");
+      let saved = false;
+      await act(async () => {
+        saved = await form!.submit();
+      });
+      return saved;
+    }
+
+    it("applies the edit, as Apply does", async () => {
+      const { user, check, finish } = await openDialog();
+      await check("finish");
+      await user.type(finish(), "Blued");
+
+      expect(await save()).toBe(true);
+      expect(applyBulkEdit).toHaveBeenCalledWith({
+        records: [rifle, pistol],
+        fields: [{ field: "finish", value: "Blued" }],
+      });
+    });
+
+    it("fails and shows why with a value missing", async () => {
+      const { dialog, check } = await openDialog();
+      await check("make");
+
+      expect(await save()).toBe(false);
+      expect(await within(dialog).findByText("Make is required.")).toBeInTheDocument();
+      expect(applyBulkEdit).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["action", "Action is required."],
+      ["condition", "Condition is required."],
+      ["how acquired", "How acquired is required."],
+    ])("fails and shows why with %s checked and nothing chosen", async (field, why) => {
+      const { dialog, check } = await openDialog();
+      await check(field);
+
+      expect(await save()).toBe(false);
+      expect(await within(dialog).findByText(why)).toBeInTheDocument();
+      expect(applyBulkEdit).not.toHaveBeenCalled();
+    });
+
+    it("fails and shows why when the edit is refused", async () => {
+      applyBulkEdit.mockRejectedValue(
+        new CommandFailure({ code: "INTERNAL_ERROR", message: "An unexpected error occurred." }),
+      );
+      const { user, dialog, check, finish } = await openDialog();
+      await check("finish");
+      await user.type(finish(), "Blued");
+
+      expect(await save()).toBe(false);
+      expect(
+        await within(dialog).findByText("An unexpected error occurred. Nothing was changed."),
+      ).toBeInTheDocument();
+    });
+
+    it("lets the close go on, applying nothing, when the edit would change nothing", async () => {
+      previewBulkEdit.mockResolvedValue(counts({ changing: 0, unchanged: 2 }));
+      const { user, check, finish } = await openDialog();
+      await check("finish");
+      await user.type(finish(), "Blued");
+
+      expect(await save()).toBe(true);
+      expect(applyBulkEdit).not.toHaveBeenCalled();
+    });
+
+    it("fails, keeping the input, when the edit can't be checked", async () => {
+      previewBulkEdit.mockRejectedValue(
+        new CommandFailure({ code: "INTERNAL_ERROR", message: "An unexpected error occurred." }),
+      );
+      const { user, dialog, check, finish } = await openDialog();
+      await check("finish");
+      await user.type(finish(), "Blued");
+
+      expect(await save()).toBe(false);
+      await waitFor(() => expect(dialog).toHaveTextContent("An unexpected error occurred."));
+      expect(applyBulkEdit).not.toHaveBeenCalled();
+      expect(currentDraft()).not.toBeNull();
+    });
+
+    it("applies a spelling corrected at Save, or else reports it wasn't saved", async () => {
+      const { user, dialog, check } = await openDialog();
+      await check("make");
+      await user.type(within(dialog).getByRole("combobox", { name: "Make" }), "glock");
+      vi.mocked(settleEntry).mockResolvedValueOnce({
+        value: "Glock",
+        changedBy: "record",
+        derivedCaliber: null,
+      });
+
+      if (await save()) {
+        expect(applyBulkEdit).toHaveBeenCalledWith({
+          records: [rifle, pistol],
+          fields: [{ field: "make", value: "Glock" }],
+        });
+      } else {
+        expect(applyBulkEdit).not.toHaveBeenCalled();
+        expect(currentDraft()).not.toBeNull();
+      }
+    });
+
+    // Open point 1: nothing would change, but only because records are refused.
+    const refused = { kind: "refused" as const, reason: "Already in your collection." };
+
+    it("fails and shows why when every record is refused", async () => {
+      previewBulkEdit.mockResolvedValue(
+        counts({ changing: 0, leftOut: [{ ...refused, count: 2 }] }),
+      );
+      const { user, dialog, check, finish } = await openDialog();
+      await check("finish");
+      await user.type(finish(), "Blued");
+
+      expect(await save()).toBe(false);
+      await waitFor(() => expect(dialog).toHaveTextContent("2 refused"));
+      expect(currentDraft()).not.toBeNull();
+    });
+
+    it("applies to the others, and lets the close go on, when only some are refused", async () => {
+      previewBulkEdit.mockResolvedValue(
+        counts({ changing: 1, leftOut: [{ ...refused, count: 1 }] }),
+      );
+      const { user, check, finish } = await openDialog();
+      await check("finish");
+      await user.type(finish(), "Blued");
+
+      expect(await save()).toBe(true);
+      expect(applyBulkEdit).toHaveBeenCalled();
+    });
+  });
+
+  it("keeps 10,000 selected records in at most 100 KB", async () => {
+    const chosen: RecordRef[] = Array.from({ length: 10_000 }, (_, i) => ({
+      kind: "firearm",
+      id: i + 1,
+    }));
+    const { check } = await openDialog(chosen);
+    await check("finish");
+
+    const values = currentDraft()?.values as { firearmIds: number[] };
+    expect(values.firearmIds).toHaveLength(10_000);
+    expect(new TextEncoder().encode(JSON.stringify(values)).length).toBeLessThanOrEqual(100_000);
   });
 });

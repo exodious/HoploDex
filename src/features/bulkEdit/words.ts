@@ -63,11 +63,16 @@ export function records(n: number): string {
   return plural(n, "record", "records");
 }
 
+/** "3 firearms", "2 accessories", or "5 records" for both. */
+export function chosenText(firearms: number, accessories: number): string {
+  if (accessories === 0) return plural(firearms, "firearm", "firearms");
+  if (firearms === 0) return plural(accessories, "accessory", "accessories");
+  return records(firearms + accessories);
+}
+
 /** "Edit 3 firearms". */
 export function dialogTitle(firearms: number, accessories: number): string {
-  if (accessories === 0) return `Edit ${plural(firearms, "firearm", "firearms")}`;
-  if (firearms === 0) return `Edit ${plural(accessories, "accessory", "accessories")}`;
-  return `Edit ${records(firearms + accessories)}`;
+  return `Edit ${chosenText(firearms, accessories)}`;
 }
 
 function leftOutPart(item: LeftOut): string {

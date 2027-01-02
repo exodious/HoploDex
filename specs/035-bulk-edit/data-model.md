@@ -2,6 +2,8 @@
 
 No new storage. No migration, column, table or index; the human-testing seed and the import samples are unchanged because no column is added. An edit writes the columns the edit form writes, for the fields FR-003 lists, and sets `updated_at` on the records it changes.
 
+_Amended 2027-01-02: a lock keeps an open bulk edit in `pending_changes` (`kind` `'bulkEdit'`, migration `0019_pending_changes_bulk_edit`; see [003 data-model](../003-database-protection-management/data-model.md), [#496](https://github.com/exodious/HoploDex/issues/496))._
+
 ## Fields and their columns
 
 | Field (`field` on the wire) | Column | Firearm | Accessory | Clearable | Value |

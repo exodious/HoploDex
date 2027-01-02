@@ -64,6 +64,7 @@ text_enum!(DraftKind {
     Accessory => "accessory",
     Policy => "policy",
     Location => "location",
+    BulkEdit => "bulkEdit",
 });
 
 text_enum!(DraftMode {

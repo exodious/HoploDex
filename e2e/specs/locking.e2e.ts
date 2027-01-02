@@ -17,7 +17,7 @@ import {
 } from "../support/osEvents";
 import { repoRoot } from "../support/build";
 import { HANG, backdateBackup, openListedBackup } from "../support/restore";
-import { auditBar } from "../support/review";
+import { auditBar, selectionBox, selectionStatus } from "../support/review";
 import { realKey, skipWithoutRealInput } from "../support/realInput";
 import { copyReleaseFixture, sandboxPath, seedCollection } from "../support/sandbox";
 import {
@@ -955,6 +955,59 @@ describe("029 US1 - Say Where Each Firearm and Accessory Is Kept", () => {
     await $('[role="alertdialog"]*=Discard changes?').waitForExist({ timeout: 30000 });
     await clickButton("Discard");
     await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 30000 });
+  });
+});
+// #496: what is typed in the bulk edit, and the records it was chosen for, are
+// kept through a lock.
+describe("035 US1 - Set the Same Details on Many Records at Once", () => {
+  const first = { ...firearm, model: "Bulk A", serial: "BK-1" };
+  const second = { ...firearm, model: "Bulk B", serial: "BK-2" };
+
+  it("resumes a bulk edit kept by a lock, with its records selected, and applies it (#496)", async () => {
+    // The stories before leave a database open; run alone, none is.
+    if (await $("button.hd-db-menu").isExisting()) {
+      await chooseMenuItem("button.hd-db-menu", "Lock now");
+    }
+    await waitForChooser();
+    await createDatabase({ folder, name: "Bulk" });
+    await answerPhotoStorage();
+    await addFirearm(first);
+    await goTo("Collection");
+    await addFirearm(second);
+    await goTo("Collection");
+    await (await selectionBox("Lockable Bulk A")).click();
+    await (await selectionBox("Lockable Bulk B")).click();
+    await clickButton("Edit…");
+    await dialogTitled("Edit 2 firearms");
+    await toggle("Change finish");
+    await fill("Finish", "Kept Cerakote");
+
+    await browser.execute(() => window.dispatchEvent(new Event("blur")));
+    await settle();
+    await pressLockShortcut();
+    await waitForChooser();
+    await submitPassphrase(E2E_PASSPHRASE);
+
+    await dialogTitled("Unsaved changes to 2 firearms (edit)");
+    await clickButton("Resume editing");
+    await dialogTitled("Edit 2 firearms");
+    expect(await $("h1=Collection").isExisting()).toBe(true);
+    expect(await selectionStatus()).toBe("2 selected");
+    expect(await fieldValue("Finish")).toBe("Kept Cerakote");
+    await clickButton("Apply to 2 firearms");
+    await browser.waitUntil(
+      async () => (await selectionStatus()) === "Changed Finish on 2 records.",
+      { timeout: 30000, timeoutMsg: "the resumed edit was never applied" },
+    );
+    const listed = (await invokeCommand("list_firearms", { input: {} })) as {
+      groups: { firearms: { id: number }[] }[];
+    };
+    const finishes: (string | null)[] = [];
+    for (const { id } of listed.groups.flatMap((g) => g.firearms)) {
+      const record = (await invokeCommand("get_firearm", { id })) as { finish: string | null };
+      finishes.push(record.finish);
+    }
+    expect(finishes).toEqual(["Kept Cerakote", "Kept Cerakote"]);
   });
 });
 // 032 FR-005, FR-016: a lock while the other database's records are being

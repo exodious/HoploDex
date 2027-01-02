@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Button, ConfirmDialog, useToast } from "../../components";
 import { placeFocus } from "../../components/placeFocus";
 import { CommandFailure } from "../../services/tauriClient";
@@ -10,12 +10,13 @@ import {
   restoreStorageLocations,
 } from "../locations/storageLocationService";
 import { movedText } from "../locations/words";
-import { useStorageLocations } from "../app/collectionStore";
+import { CollectionContext, useStorageLocations } from "../app/collectionStore";
 import { markVerified, restoreVerified } from "../review/reviewService";
 import { useSessionScope } from "../session/sessionScope";
 import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 import { BulkEditDialog } from "../bulkEdit/BulkEditDialog";
 import { restoreBulkEdit } from "../bulkEdit/bulkEditService";
+import { resumedRecords } from "../bulkEdit/draft";
 import { changedText } from "../bulkEdit/words";
 import { markedText } from "./reviewWords";
 import { selectedRecords, type Selection } from "./selection";
@@ -28,6 +29,8 @@ export interface SelectionBarProps {
   isDisposed: (record: RecordRef) => boolean;
   /** Reloads the list after the dates changed. */
   onChanged: () => Promise<void> | void;
+  /** The list couldn't be loaded, so a resumed bulk edit has nowhere to open. */
+  listFailed?: boolean;
 }
 
 interface Result {
@@ -47,7 +50,13 @@ function records(n: number): string {
  * contracts/ui-review-dates.md §4): how many, Mark verified after a
  * confirmation (a bulk edit, constitution III), Select all and Clear
  * selection, then the result with Undo. Later bulk actions join its buttons. */
-export function SelectionBar({ selection, listed, isDisposed, onChanged }: SelectionBarProps) {
+export function SelectionBar({
+  selection,
+  listed,
+  isDisposed,
+  onChanged,
+  listFailed = false,
+}: SelectionBarProps) {
   const scope = useSessionScope();
   const notify = useToast();
   const { locations } = useStorageLocations();
@@ -64,6 +73,34 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
   const count = selection.selected.size;
   const chosen = selectedRecords(listed, selection.selected);
   const active = chosen.filter((record) => !isDisposed(record));
+
+  // A bulk edit kept at a lock (#496): once the records are here, select those
+  // it was chosen for and open it. The dialog takes the rest from the draft.
+  const collection = useContext(CollectionContext);
+  const resumeDone = useRef(false);
+  useEffect(() => {
+    const kept = resumeDone.current ? null : resumedRecords(scope);
+    if (!kept) return;
+    const fail = (noneLeft: boolean) => {
+      resumeDone.current = true;
+      void scope.resumeFailed("The bulk edit's records couldn't be shown.", noneLeft);
+    };
+    if (listFailed || collection?.error) return fail(false);
+    if (!collection?.loaded) return;
+    // Removed meanwhile: left out. Disposed since, the list doesn't show it.
+    const found = kept.flatMap((record) => {
+      const byId = record.kind === "firearm" ? collection.firearmsById : collection.accessoriesById;
+      const now = byId.get(record.id);
+      return now ? [{ record, disposed: now.status === "disposed" }] : [];
+    });
+    const back = found.filter((f) => !f.disposed).map((f) => f.record);
+    if (back.length === 0) return fail(found.length === 0);
+    if (listed.length === 0) return;
+    resumeDone.current = true;
+    for (const record of back) selection.toggle(record, true);
+    setHeld(back);
+    setEditing(true);
+  }, [scope, collection, listed, listFailed, selection]);
 
   // A new selection replaces the last result and its Undo.
   useEffect(() => {

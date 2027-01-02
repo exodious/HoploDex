@@ -1182,3 +1182,46 @@ fn the_location_step_keeps_the_kept_changes_and_accepts_a_location() {
     )
     .expect("a location draft is accepted");
 }
+
+/// #496: the step that lets a bulk edit's input be kept leaves changes an
+/// earlier version already kept as they were. Found by name, as above.
+#[test]
+fn the_bulk_edit_step_keeps_the_kept_changes_and_accepts_a_bulk_edit() {
+    let at = db::MIGRATIONS
+        .iter()
+        .position(|(name, _)| name.ends_with("_pending_changes_bulk_edit"))
+        .expect("no step adds the bulk edit kind");
+    let dir = TempDir::new().unwrap();
+    let conn = app_connection(&dir.path().join("Older.hoplodex"));
+    // As the runner does.
+    conn.pragma_update(None, "foreign_keys", "OFF").unwrap();
+    for (name, sql) in &db::MIGRATIONS[..at] {
+        conn.execute_batch(sql).unwrap_or_else(|err| panic!("{name}: {err}"));
+    }
+    conn.execute(
+        "INSERT INTO pending_changes (id, kind, mode, target_id, label, form_version,
+                                      values_json, saved_at)
+         VALUES (1, 'location', 'edit', 5, 'Safe (edit)', 3, '{\"notes\":\"é\"}',
+                 '2026-09-25T12:00:00Z')",
+        [],
+    )
+    .unwrap();
+    let kept = rows_as_text(&conn, "SELECT * FROM pending_changes");
+
+    conn.execute_batch(db::MIGRATIONS[at].1).expect("the bulk edit step");
+
+    assert_eq!(rows_as_text(&conn, "SELECT * FROM pending_changes"), kept);
+    conn.execute(
+        "INSERT OR REPLACE INTO pending_changes (id, kind, mode, label, form_version,
+                                                 values_json, saved_at)
+         VALUES (1, 'bulkEdit', 'edit', '2 firearms (edit)', 1, '{}', '2026-09-25T12:00:00Z')",
+        [],
+    )
+    .expect("a bulk edit draft is accepted");
+    conn.execute(
+        "INSERT INTO pending_changes (id, kind, mode, label, form_version, values_json, saved_at)
+         VALUES (2, 'bulkEdit', 'edit', 'Second', 1, '{}', '2026-09-25T12:00:00Z')",
+        [],
+    )
+    .expect_err("the rebuilt table still holds one set of changes only");
+}
