@@ -181,7 +181,9 @@ function EditForm({
       const value: unknown = (kept.values as Partial<Values> | null)?.[field];
       if (typeof value === "string") values[field] = value;
     }
-    const ticked = offered.filter((field) => Array.isArray(kept.ticked) && kept.ticked.includes(field));
+    const ticked = offered.filter(
+      (field) => Array.isArray(kept.ticked) && kept.ticked.includes(field),
+    );
     const caliber: CaliberState = {
       ...initialCaliberState(values.caliber || undefined),
       ...(kept.caliberMode === "derived" && { mode: "derived" }),

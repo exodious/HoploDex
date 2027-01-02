@@ -89,8 +89,7 @@ export function SelectionBar({
     if (!collection?.loaded) return;
     // Removed meanwhile: left out. Disposed since, the list doesn't show it.
     const found = kept.flatMap((record) => {
-      const byId =
-        record.kind === "firearm" ? collection.firearmsById : collection.accessoriesById;
+      const byId = record.kind === "firearm" ? collection.firearmsById : collection.accessoriesById;
       const now = byId.get(record.id);
       return now ? [{ record, disposed: now.status === "disposed" }] : [];
     });
